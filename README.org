@@ -1,0 +1,367 @@
+#+TITLE: mabbit.el
+#+SUBTITLE: A Magit-style RabbitMQ client for Emacs
+#+OPTIONS: toc:2 num:nil ^:nil
+
+[[https://www.gnu.org/licenses/gpl-3.0][https://img.shields.io/badge/license-GPL%20v3-blue.svg]]
+[[https://www.gnu.org/software/emacs/][https://img.shields.io/badge/Emacs-29.1%2B-7F5AB6.svg]]
+
+Browse and administer a RabbitMQ broker from Emacs. Queues, exchanges, bindings, policies, users, permissions, shovels and federation links are shown as collapsible [[https://github.com/magit/magit][magit-section]] buffers. You can peek at messages, publish, purge, create and delete objects, and watch queue depth and message rates as sparklines, without leaving Emacs.
+
+* Contents                                                           :TOC_2:
+- [[#features][Features]]
+- [[#requirements][Requirements]]
+- [[#installation][Installation]]
+- [[#configuration][Configuration]]
+- [[#views][Views]]
+- [[#key-bindings][Key bindings]]
+- [[#working-with-objects][Working with objects]]
+- [[#evil-mode][Evil mode]]
+- [[#appearance][Appearance]]
+- [[#customization-reference][Customization reference]]
+- [[#things-worth-knowing][Things worth knowing]]
+- [[#development][Development]]
+- [[#limitations-and-roadmap][Limitations and roadmap]]
+- [[#license][License]]
+
+* Features
+
+- Status buffer with broker overview, nodes and alarms, queues, exchanges and
+  connections, drawn as sections you fold with =TAB=.
+- Ten-minute sparklines for publish, deliver and queue depth.
+- Queue and exchange detail views with bindings and consumers.
+- Create, edit and delete queues, exchanges, bindings, policies, users and
+  permissions.
+- Peek at messages, publish through a compose buffer, purge queues.
+- Shovel and federation link status, with the dynamic shovel restart action.
+- Several broker profiles, switchable with one key; passwords from =auth-source=.
+- Evil support out of the box (Motion state, no clobbered movement keys).
+- Icons (nerd-icons or Unicode fallback), theme-aware faces, backlog bars,
+  amber and red thresholds for counts and memory.
+
+* Requirements
+
+- Emacs 29.1 or newer.
+- =magit-section= 4.0+ and =transient= 0.7+ (both from GNU ELPA / MELPA).
+- A broker with the *management plugin* enabled:
+
+  #+begin_src sh
+  rabbitmq-plugins enable rabbitmq_management
+  #+end_src
+
+- Optional, for the links view: =rabbitmq_shovel_management= and
+  =rabbitmq_federation_management=. Without them that view says so.
+- Optional: [[https://github.com/rainstormstudio/nerd-icons.el][nerd-icons]] for icons, [[https://github.com/emacs-evil/evil][evil]] for the Vim bindings.
+
+Tested against RabbitMQ 3.12 with Emacs 29.3 and magit-section 4.
+
+* Installation
+
+** use-package with a local checkout
+
+#+begin_src elisp
+(use-package rabbitmq
+  :load-path "~/src/mabbit.el"
+  :commands (rabbitmq))
+#+end_src
+
+** Emacs 29+ with =package-vc=
+
+#+begin_src elisp
+(use-package rabbitmq
+  :vc (:url "https://github.com/YOUR-USER/mabbit.el" :rev :newest)
+  :commands (rabbitmq))
+#+end_src
+
+** straight.el
+
+#+begin_src elisp
+(straight-use-package
+ '(rabbitmq :type git :host github :repo "YOUR-USER/mabbit.el"))
+#+end_src
+
+** Elpaca
+
+#+begin_src elisp
+(use-package rabbitmq
+  :ensure (:host github :repo "YOUR-USER/mabbit.el")
+  :commands (rabbitmq))
+#+end_src
+
+** Manual
+
+Clone the repository, add it to =load-path= and =(require 'rabbitmq)=.
+
+* Configuration
+
+Define one or more broker profiles, then run =M-x rabbitmq=.
+
+#+begin_src elisp
+(use-package rabbitmq
+  :commands (rabbitmq)
+  :custom
+  (rabbitmq-profiles
+   '(("local" :url "http://localhost:15672" :user "guest" :password "guest")
+     ("prod"  :url "https://mq.example.com:15671" :user "ops")))
+  (rabbitmq-refresh-interval 10)
+  (rabbitmq-icons 'auto))
+#+end_src
+
+With several profiles you are asked which one to open; =C= switches later.
+
+** Passwords
+
+For each profile, =:password= may be:
+
+| Value             | Meaning                                                         |
+|-------------------+-----------------------------------------------------------------|
+| a string          | The literal password (fine for a local test broker only)        |
+| a function        | Called with no arguments, returns the password                  |
+| omitted           | Looked up through =auth-source= by host, port and =:user=       |
+
+When omitted and nothing is found, you are prompted once; the answer is cached
+for the session. =M-x rabbitmq-api-forget-passwords= clears the cache.
+
+A =~/.authinfo.gpg= entry:
+
+#+begin_example
+machine mq.example.com port 15671 login ops password s3cret
+#+end_example
+
+Using =pass= through =auth-source-pass=:
+
+#+begin_src elisp
+(auth-source-pass-enable)
+#+end_src
+
+#+begin_src sh
+pass insert mq.example.com   # first line the password, add "user: ops"
+#+end_src
+
+Or give a function for full control:
+
+#+begin_src elisp
+("prod" :url "https://mq.example.com:15671" :user "ops"
+        :password (lambda () (string-trim (shell-command-to-string "pass show mq/prod"))))
+#+end_src
+
+* Views
+
+Press =v= in any mabbit.el buffer for the view menu.
+
+| View     | Command             | Shows                                                                  |
+|----------+---------------------+------------------------------------------------------------------------|
+| Status   | =rabbitmq=          | Overview with publish/depth sparklines, nodes and alarms, queues, exchanges, connections |
+| Queue    | =RET= on a queue    | State, depth history, bindings, consumers                              |
+| Exchange | =RET= on an exchange| Incoming and outgoing bindings                                         |
+| Policies | =rabbitmq-policies= | Every policy with pattern, priority and JSON definition                |
+| Users    | =rabbitmq-users=    | Users, tags, per-vhost permissions; flags =guest= and passwordless users |
+| Links    | =rabbitmq-links=    | Shovels and federation links with state and last error                 |
+
+URIs in the links view have embedded passwords hidden (=amqp://u:***@host=).
+
+* Key bindings
+
+| Key        | Action                                                          |
+|------------+-----------------------------------------------------------------|
+| =TAB=      | Toggle section (all magit-section keys work)                    |
+| =RET=      | Visit the queue, exchange or binding at point                   |
+| =g= / =G=  | Refresh / toggle auto refresh                                   |
+| =v=        | Switch view                                                     |
+| =m=        | Peek at messages (=C-u 20 m= for 20)                            |
+| =P=        | Publish to the queue or exchange at point                       |
+| =c=        | Create: queue, exchange, binding, policy, user, permissions     |
+| =e=        | Edit the policy, user tags or permissions at point              |
+| =W=        | Change the password of the user at point                        |
+| =R=        | Restart the dynamic shovel at point                             |
+| =X=        | Purge the queue at point                                        |
+| =k=        | Delete queue/exchange/binding/policy/user, revoke, close connection |
+| =/=        | Filter names by regexp (status buffer)                          |
+| =s=        | Sort queues (name, messages, ready, unacked, consumers, memory) |
+| =V=        | Restrict the status buffer to one vhost                         |
+| =C=        | Switch broker profile                                           |
+| =?=        | Command menu                                                    |
+
+* Working with objects
+
+** Policies
+
+=c p= asks for vhost, name, pattern, applies-to, priority and the definition
+as JSON, for example ={"message-ttl": 60000, "max-length": 1000}=. =e= on a
+policy edits it with current values filled in. Invalid or non-object JSON is
+refused before anything is sent, and the definition round-trips exactly
+(including =false= and arrays).
+
+** Users and permissions
+
+Put point on a user and use =e= (tags), =W= (password) or =c g= (grant
+permissions on a vhost). On a permission row, =k= revokes it.
+
+- Changing tags *keeps the password.* The management API erases a user's
+  password on a bare tags update, so this package sends the existing password
+  hash back with the new tags. Do the same if you script the API.
+- The account your profile signs in with cannot be deleted from here.
+- Hashes are never displayed.
+
+** Publishing
+
+Publish opens a compose buffer. Edit headers and body; =C-c C-c= sends,
+=C-c C-k= cancels. Supported headers: =Exchange=, =Routing-Key=,
+=Content-Type=, =Delivery-Mode=, =Priority=, =Correlation-Id=, =Message-Id=,
+=Reply-To=, =Expiration=, =Type=, =App-Id= and =Header-<name>= for custom
+headers. You are told when a message was not routed to any queue.
+
+** Peeking
+
+=m= shows the first messages of a queue (payload with JSON highlighting,
+properties, headers). See [[#things-worth-knowing][Things worth knowing]] for the side effect.
+
+* Evil mode
+
+When evil is present, =rabbitmq-evil.el= loads itself (in either load order),
+starts every mabbit.el buffer in *Motion* state and installs the bindings
+below. Movement and search (=j k gg G / n N w C-d= and so on) are left exactly
+as evil defines them; the buffers are read-only, so nothing fights your muscle
+memory.
+
+| Key         | Action                          | Key  | Action                              |
+|-------------+---------------------------------+------+-------------------------------------|
+| =RET=       | Visit                           | =c=  | Create                              |
+| =TAB= / =za=| Toggle section                  | =e=  | Edit                                |
+| =zo= / =zc= | Open / close section            | =x=  | Delete / revoke / close connection  |
+| =C-j= / =C-k=| Next / previous section        | =X=  | Purge queue                         |
+| =gj= / =gk= | Next / previous sibling         | =R=  | Restart shovel                      |
+| =gh=        | Parent section                  | =gw= | Set user password                   |
+| =gr=        | Refresh                         | =gf= | Filter by name                      |
+| =ga=        | Toggle auto refresh             | =gs= | Sort queues                         |
+| =gv=        | Switch view                     | =gV= | Choose vhost                        |
+| =gp=        | Peek (=20gp= for 20)            | =gC= | Switch broker                       |
+| =gP=        | Publish                         | =?=  | Command menu                        |
+| =q=         | Quit window                     |      |                                     |
+
+The compose buffer starts in Insert state.
+
+Options:
+
+- =rabbitmq-evil-initial-state=: =motion= (default), =normal=, or =emacs= for
+  plain Emacs keys.
+- =rabbitmq-evil-auto-setup=: set to nil /before/ loading to skip the
+  integration, or load =rabbitmq-evil= yourself.
+- =rabbitmq-evil-bindings=: the key table. Edit it and run
+  =M-x rabbitmq-evil-setup=, or bind over it:
+  #+begin_src elisp
+  (evil-define-key 'motion rabbitmq-mode-map (kbd "gx") #'rabbitmq-delete)
+  #+end_src
+
+Keys these buffers override (and only these buffers): =e=, =?=, =c=, =x=,
+=X=, =R=, =q=, =RET=, =TAB= and the =g= prefix keys =ga gf gh gj gk gp gP gr gs
+gv gV gw gC=. Everything else, including =/=, =n= and =N=, stays evil's.
+
+* Appearance
+
+Everything is drawn with faces inheriting from standard Emacs faces
+(=font-lock-*=, =success=, =warning=, =error=, =shadow=), so it follows your
+theme, light or dark.
+
+- *Icons.* One per object kind, with separate glyphs for classic, quorum and
+  stream queues and each exchange type. =rabbitmq-icons= defaults to =auto=:
+  nerd-icons in a graphical frame when installed (run
+  =M-x nerd-icons-install-fonts= once), Unicode symbols otherwise. Other
+  values: =nerd-icons=, =unicode=, =nil=.
+- *Counts* turn amber at =rabbitmq-count-high= (1000) and red at
+  =rabbitmq-count-critical= (100000); zeros are dimmed.
+- *Backlog bars* are scaled to the busiest queue shown; a node's memory bar goes
+  amber at 70% and red at 90%. Disable with =rabbitmq-show-bars=.
+- *Sparklines* draw zero as a dim baseline.
+- *Permissions* read as colours: =all= green, =none= dim, anything else shown as
+  its regexp.
+- *Header line* shows broker, URL, active vhost or name filter, last refresh
+  time and auto-refresh state.
+
+Customize faces with =M-x customize-group RET rabbitmq=. Useful ones:
+=rabbitmq-header=, =rabbitmq-type-quorum=, =rabbitmq-type-stream=,
+=rabbitmq-xtype-topic= (and =-direct=, =-fanout=, =-headers=),
+=rabbitmq-count-high=, =rabbitmq-count-critical=, =rabbitmq-spark=,
+=rabbitmq-bar-empty=. =rabbitmq-icon-faces= recolours each icon.
+
+* Customization reference
+
+| Variable                         | Purpose                                              |
+|----------------------------------+------------------------------------------------------|
+| =rabbitmq-profiles=              | Broker profiles (=:url :user :password=)             |
+| =rabbitmq-api-timeout=           | HTTP timeout in seconds                              |
+| =rabbitmq-refresh-interval=      | Seconds between auto refreshes                       |
+| =rabbitmq-peek-count=            | Default number of messages to peek                   |
+| =rabbitmq-confirm-destructive=   | =name=, =yes= or nil                                 |
+| =rabbitmq-hide-system-exchanges= | Collapse default and =amq.*= exchanges into one group |
+| =rabbitmq-icons=                 | =auto=, =nerd-icons=, =unicode=, nil                 |
+| =rabbitmq-icon-faces=            | Colour per icon                                      |
+| =rabbitmq-count-high=, =rabbitmq-count-critical= | Count thresholds                     |
+| =rabbitmq-show-bars=             | Backlog and memory bars                              |
+| =rabbitmq-evil-initial-state=    | Evil state in rabbitmq buffers                       |
+| =rabbitmq-evil-auto-setup=       | Load the evil integration automatically              |
+
+* Things worth knowing
+
+- *Peeking has side effects.* The management API has no true browse; it
+  fetches and requeues, so peeked messages are marked =redelivered= and their
+  delivery count increases. Avoid it where that matters (for example a
+  dead-letter policy that counts deliveries).
+- *Sparklines cover ten minutes* in 30 second steps, which is what the broker
+  keeps by default. Queue views chart ready and unacked depth; the overview
+  also charts publish and deliver rates. Per-queue message rates are not
+  charted because the broker reports zero in its default =basic= statistics
+  mode.
+- Queues with messages but *no consumers* are highlighted; memory and disk
+  alarms show beside the node.
+- Destructive commands ask you to type the object's name
+  (=rabbitmq-confirm-destructive=). Built-in exchanges (=amq.*=, default)
+  cannot be deleted from here.
+- The status buffer fetches all queues and connections on each refresh. On
+  brokers with tens of thousands of queues, restrict to a vhost (=V=) and use
+  a longer refresh interval.
+- Use HTTPS for brokers you do not control; credentials travel with HTTP Basic
+  authentication.
+- Sections that start collapsed (connections) fold and unfold with the first
+  =TAB=.
+
+* Development
+
+#+begin_src sh
+emacs -Q --batch -L . -L /path/to/deps -l rabbitmq-tests.el \
+      -f ert-run-tests-batch-and-exit
+#+end_src
+
+The tests stub the HTTP layer (46 tests). Add evil to the load path
+(=-L /path/to/evil=) to include the evil tests; they are skipped otherwise.
+Byte-compile with warnings as errors before sending a patch:
+
+#+begin_src sh
+emacs -Q --batch -L . --eval '(setq byte-compile-error-on-warn t)' \
+      -f batch-byte-compile rabbitmq*.el
+#+end_src
+
+** Layout
+
+| File                | Contents                                             |
+|---------------------+------------------------------------------------------|
+| =rabbitmq-api.el=   | HTTP client, profiles, passwords                     |
+| =rabbitmq-ui.el=    | Shared UI: modes, faces, icons, sparklines, redraw   |
+| =rabbitmq-views.el= | Queue and exchange views, messages, publishing       |
+| =rabbitmq-admin.el= | Policies, users, permissions                         |
+| =rabbitmq-links.el= | Shovels and federation                               |
+| =rabbitmq-evil.el=  | Evil bindings                                        |
+| =mabbit.el=       | Status buffer, menus, entry points                   |
+| =rabbitmq-tests.el= | ERT tests                                            |
+
+Issues and pull requests are welcome.
+
+* Limitations and roadmap
+
+Not implemented yet: creating or editing shovels and federation upstreams,
+topic permissions, vhost and user limits, stream offsets, and a
+consume-and-ack action.
+
+* License
+
+GPL-3.0-or-later, like Emacs. Add a =LICENSE= file with the GPL text to the
+repository and a matching header to each source file before publishing.
