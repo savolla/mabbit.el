@@ -303,18 +303,18 @@ symbols, and nil draws no icons at all."
   :group 'mabbit)
 
 (defconst mabbit--icon-table
-  '((broker "nf-md-rabbit" "◆") (node "nf-md-server" "▣")
-    (queue "nf-md-inbox" "≡") (queue-quorum "nf-md-inbox_multiple" "≣")
-    (queue-stream "nf-md-waves" "≋")
-    (exchange "nf-md-swap_horizontal" "⇄") (exchange-direct "nf-md-arrow_right_bold" "→")
-    (exchange-topic "nf-md-call_split" "↠") (exchange-fanout "nf-md-broadcast" "⇉")
-    (exchange-headers "nf-md-format_list_bulleted" "▦")
-    (connection "nf-md-lan_connect" "↔") (binding "nf-md-link_variant" "↳")
-    (policy "nf-md-file_cog" "§") (user "nf-md-account" "◉")
-    (admin "nf-md-shield_account" "◈") (permission "nf-md-key_variant" "✱")
-    (shovel "nf-md-transfer" "⇆") (federation "nf-md-share_variant" "⇋")
-    (consumer "nf-md-account_group" "◔") (message "nf-md-email_outline" "✉")
-    (memory "nf-md-memory" "▤") (disk "nf-md-harddisk" "▥"))
+  '((broker "nf-dev-rabbitmq" "") (node "nf-md-server" "")
+    (queue "nf-md-inbox" "") (queue-quorum "nf-md-inbox_multiple" "󰮨")
+    (queue-stream "nf-md-waves" "󰞍")
+    (exchange "nf-md-swap_horizontal" "󰯍") (exchange-direct "nf-md-arrow_right_bold" "󰜴")
+    (exchange-topic "nf-md-call_split" "󰃻") (exchange-fanout "nf-md-broadcast" "󱜠")
+    (exchange-headers "nf-md-format_list_bulleted" "󰉹")
+    (connection "nf-md-lan_connect" "󰌘") (binding "nf-md-link_variant" "󰌹")
+    (policy "nf-md-file_cog" "󱁻") (user "nf-md-account" "󰀄")
+    (admin "nf-md-shield_account" "󰢏") (permission "nf-md-key_variant" "󰌋")
+    (shovel "nf-md-transfer" "󱁥") (federation "nf-md-share_variant" "󰒗")
+    (consumer "nf-md-account_group" "󰡉") (message "nf-md-email_outline" "󰇰")
+    (memory "nf-md-memory" "󰍛") (disk "nf-md-harddisk" "󰋊"))
   "Each icon kind with its nerd-icons glyph name and Unicode fallback.")
 
 (defun mabbit--icon-mode ()
@@ -352,17 +352,17 @@ FACE overrides the default face from `mabbit-icon-faces'."
 (defun mabbit--queue-icon (type)
   "Return the icon for a queue of TYPE, a string."
   (mabbit--icon (pcase type
-                    ("quorum" 'queue-quorum) ("stream" 'queue-stream)
-                    (_ 'queue))))
+                  ("quorum" 'queue-quorum) ("stream" 'queue-stream)
+                  (_ 'queue))))
 
 (defun mabbit--exchange-icon (type name)
   "Return the icon for an exchange of TYPE called NAME."
   (mabbit--icon (pcase type
-                    ((guard (string-empty-p (or name ""))) 'exchange)
-                    ("direct" 'exchange-direct) ("topic" 'exchange-topic)
-                    ("fanout" 'exchange-fanout) ("headers" 'exchange-headers)
-                    (_ 'exchange))
-                  'font-lock-type-face))
+                  ((guard (string-empty-p (or name ""))) 'exchange)
+                  ("direct" 'exchange-direct) ("topic" 'exchange-topic)
+                  ("fanout" 'exchange-fanout) ("headers" 'exchange-headers)
+                  (_ 'exchange))
+                'font-lock-type-face))
 
 (defun mabbit--queue-type-face (type)
   "Return the face for queue TYPE."
@@ -490,10 +490,10 @@ result has one value per interval, oldest first."
 Does nothing when SERIES is empty, e.g. when statistics are disabled."
   (when series
     (mabbit--kv label
-                  (concat (mabbit--sparkline series)
-                          (mabbit--label
-                           (format "   last 10 min, peak %s"
-                                   (funcall formatter (apply #'max series))))))))
+                (concat (mabbit--sparkline series)
+                        (mabbit--label
+                         (format "   last 10 min, peak %s"
+                                 (funcall formatter (apply #'max series))))))))
 
 ;;;; Parent mode
 
@@ -535,7 +535,7 @@ Does nothing when SERIES is empty, e.g. when statistics are disabled."
          "")
        (if mabbit--last-refresh
            (mabbit--label (format-time-string "   updated %H:%M:%S"
-                                                mabbit--last-refresh))
+                                              mabbit--last-refresh))
          "")
        (if (bound-and-true-p mabbit-auto-refresh-mode)
            (propertize (format "   auto %ss" mabbit-refresh-interval)
@@ -663,10 +663,10 @@ visible body.  Apply the overlay so the flag and the display agree."
 (defun mabbit--thing-at-point ()
   "Return (TYPE . VALUE) for the actionable object at point, or nil."
   (when-let ((s (mabbit--section-of '(mabbit-queue mabbit-exchange
-                                                       mabbit-connection mabbit-binding
-                                                       mabbit-policy mabbit-user
-                                                       mabbit-permission mabbit-shovel
-                                                       mabbit-fedlink))))
+                                                   mabbit-connection mabbit-binding
+                                                   mabbit-policy mabbit-user
+                                                   mabbit-permission mabbit-shovel
+                                                   mabbit-fedlink))))
     (cons (oref s type) (oref s value))))
 
 (defun mabbit--require-thing (type what)
