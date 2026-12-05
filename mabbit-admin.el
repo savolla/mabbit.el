@@ -20,9 +20,9 @@
 (require 'subr-x)
 (require 'json)
 (require 'magit-section)
-(require 'rabbitmq-api)
-(require 'rabbitmq-ui)
-(require 'rabbitmq-views)
+(require 'mabbit-api)
+(require 'mabbit-ui)
+(require 'mabbit-views)
 
 (define-derived-mode rabbitmq-policies-mode rabbitmq-mode "RabbitMQ:Policies"
   "Major mode for the policies buffer.")
@@ -376,5 +376,5 @@ Refuses to delete the account this profile signs in with."
        (`(rabbitmq-permission . ,_) (rabbitmq-grant-permissions))
        (_ (user-error "Nothing editable at point"))))))
 
-(provide 'rabbitmq-admin)
+(provide 'mabbit-admin)
 ;;; mabbit-admin.el ends here

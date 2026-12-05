@@ -22,10 +22,10 @@
 (require 'cl-lib)
 (require 'subr-x)
 (require 'magit-section)
-(require 'rabbitmq-api)
-(require 'rabbitmq-ui)
-(require 'rabbitmq-views)
-(require 'rabbitmq-admin)
+(require 'mabbit-api)
+(require 'mabbit-ui)
+(require 'mabbit-views)
+(require 'mabbit-admin)
 
 (define-derived-mode rabbitmq-links-mode rabbitmq-mode "RabbitMQ:Links"
   "Major mode for the shovel and federation status buffer.")
@@ -185,5 +185,5 @@ ITEMS is :unavailable when MISSING-PLUGIN is not enabled."
         (rabbitmq-refresh))))
     (_ (user-error "No shovel at point"))))
 
-(provide 'rabbitmq-links)
+(provide 'mabbit-links)
 ;;; mabbit-links.el ends here

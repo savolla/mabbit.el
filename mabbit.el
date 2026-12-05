@@ -5,7 +5,6 @@
 ;; Version: 0.1.0
 ;; Package-Requires: ((emacs "29.1") (magit-section "4.0") (transient "0.7"))
 ;; Keywords: tools comm
-;; URL: https://example.com/mabbit.el
 ;; SPDX-License-Identifier: GPL-3.0-or-later
 
 ;; This file is part of mabbit.el.
@@ -446,7 +445,7 @@ PROFILE is a profile name or a (NAME . PLIST) cell."
     ("V" "Vhost" rabbitmq-set-vhost)
     ("C" "Switch broker" rabbitmq-switch-profile)]])
 
-(provide 'rabbitmq)
+(provide 'mabbit)
 
 ;; Evil users get their key bindings without extra configuration.
 (with-eval-after-load 'evil

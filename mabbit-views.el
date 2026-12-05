@@ -20,8 +20,8 @@
 (require 'subr-x)
 (require 'json)
 (require 'magit-section)
-(require 'rabbitmq-api)
-(require 'rabbitmq-ui)
+(require 'mabbit-api)
+(require 'mabbit-ui)
 
 (defvar rabbitmq--vhost-filter)
 
@@ -626,5 +626,5 @@ exchange, ask for the destination queue."
             (rabbitmq-refresh)))
       (rabbitmq-api-error (user-error "Failed: %s" (cadr err))))))
 
-(provide 'rabbitmq-views)
+(provide 'mabbit-views)
 ;;; mabbit-views.el ends here
