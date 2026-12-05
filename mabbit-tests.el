@@ -1,4 +1,4 @@
-;;; mabbit-tests.el --- Tests for rabbitmq.el  -*- lexical-binding: t; -*-
+;;; mabbit-tests.el --- Tests for mabbit.el  -*- lexical-binding: t; -*-
 
 ;;; Commentary:
 
@@ -12,7 +12,7 @@
 (require 'mabbit)
 
 ;; Row text is asserted exactly, so icons are off except in the visual tests.
-(setq rabbitmq-icons nil)
+(setq mabbit-icons nil)
 
 (defvar rt--profile '("test" :url "http://mq.test:15672" :user "u" :password "p"))
 
@@ -35,7 +35,7 @@
     ((name . "events") (vhost . "/") (type . "topic") (durable . t))))
 
 (defun rt--stub (_profile method path &rest args)
-  "Stand-in for `rabbitmq-api-request' recording calls and returning fixtures."
+  "Stand-in for `mabbit-api-request' recording calls and returning fixtures."
   (push (list method path (plist-get args :body)) rt--calls)
   (cond
    ((equal path "/api/overview")
@@ -102,13 +102,13 @@
            (dest_exchange . "out") (node . "rabbit@a") (timestamp . "t0"))
           ((name . "sh2") (vhost . "/") (type . "static") (state . "terminated")
            (reason . "boom")))
-      (signal 'rabbitmq-api-error '("HTTP 404: Not Found"))))
+      (signal 'mabbit-api-error '("HTTP 404: Not Found"))))
    ((equal path "/api/federation-links")
     (if rt--plugins-on
         '(((vhost . "/") (id . "f1") (type . "queue") (queue . "jobs")
            (upstream . "up1") (upstream_queue . "jobs") (status . "error")
            (error . "econnrefused") (uri . "amqp://x:pw@far:5672")))
-      (signal 'rabbitmq-api-error '("HTTP 404: Not Found"))))
+      (signal 'mabbit-api-error '("HTTP 404: Not Found"))))
    (t t)))
 
 (defvar rt--plugins-on t "Whether the stub pretends the link plugins are enabled.")
@@ -116,34 +116,34 @@
 (defmacro rt--with-stub (&rest body)
   "Run BODY with the API stubbed and `rt--calls' reset."
   `(let ((rt--calls nil)
-         (rabbitmq-confirm-destructive nil))
-     (cl-letf (((symbol-function 'rabbitmq-api-request) #'rt--stub))
+         (mabbit-confirm-destructive nil))
+     (cl-letf (((symbol-function 'mabbit-api-request) #'rt--stub))
        ,@body)))
 
 (defun rt--status-buffer ()
   "Return a freshly drawn status buffer for the test profile."
   (when (get-buffer "*rt-status*") (kill-buffer "*rt-status*"))
-  (let ((buf (rabbitmq--make-buffer "*rt-status*" 'rabbitmq-status-mode
-                                    rt--profile #'rabbitmq--status-refresh)))
-    (with-current-buffer buf (rabbitmq-refresh))
+  (let ((buf (mabbit--make-buffer "*rt-status*" 'mabbit-status-mode
+                                    rt--profile #'mabbit--status-refresh)))
+    (with-current-buffer buf (mabbit-refresh))
     buf))
 
 ;;;; Pure helpers
 
 (ert-deftest rt-count-and-bytes ()
-  (should (equal (rabbitmq--count 7) "7"))
-  (should (equal (rabbitmq--count 150000) "150k"))
-  (should (equal (rabbitmq--count nil) "-"))
-  (should (equal (rabbitmq--duration 90061000) "1d 1h")))
+  (should (equal (mabbit--count 7) "7"))
+  (should (equal (mabbit--count 150000) "150k"))
+  (should (equal (mabbit--count nil) "-"))
+  (should (equal (mabbit--duration 90061000) "1d 1h")))
 
 (ert-deftest rt-url-encoding ()
-  (should (equal (rabbitmq-api--enc "/") "%2F"))
-  (should (equal (rabbitmq-api--enc "a b/c") "a%20b%2Fc"))
-  (should (equal (rabbitmq-api--query-string '((columns . "a,b"))) "?columns=a%2Cb"))
-  (should (equal (rabbitmq-api--query-string nil) "")))
+  (should (equal (mabbit-api--enc "/") "%2F"))
+  (should (equal (mabbit-api--enc "a b/c") "a%20b%2Fc"))
+  (should (equal (mabbit-api--query-string '((columns . "a,b"))) "?columns=a%2Cb"))
+  (should (equal (mabbit-api--query-string nil) "")))
 
 (ert-deftest rt-auth-header ()
-  (should (equal (rabbitmq-api--auth-header rt--profile)
+  (should (equal (mabbit-api--auth-header rt--profile)
                  (concat "Basic " (base64-encode-string "u:p")))))
 
 ;;;; Status buffer
@@ -165,20 +165,20 @@
    (with-current-buffer (rt--status-buffer)
      (goto-char (point-min))
      (re-search-forward "dead-letters")
-     (should (eq (get-text-property (match-beginning 0) 'face) 'rabbitmq-warn))
+     (should (eq (get-text-property (match-beginning 0) 'face) 'mabbit-warn))
      (goto-char (point-min))
      (re-search-forward "orders")
-     (should (eq (get-text-property (match-beginning 0) 'face) 'rabbitmq-name)))))
+     (should (eq (get-text-property (match-beginning 0) 'face) 'mabbit-name)))))
 
 (ert-deftest rt-filter-and-sort ()
   (rt--with-stub
    (with-current-buffer (rt--status-buffer)
-     (setq rabbitmq--name-filter "^aud")
-     (rabbitmq-refresh)
+     (setq mabbit--name-filter "^aud")
+     (mabbit-refresh)
      (should (string-match-p "Queues, by name (1)" (buffer-string)))
      (should-not (string-match-p "dead-letters" (buffer-string)))
-     (setq rabbitmq--name-filter nil rabbitmq--queue-sort 'ready)
-     (rabbitmq-refresh)
+     (setq mabbit--name-filter nil mabbit--queue-sort 'ready)
+     (mabbit-refresh)
      (goto-char (point-min))
      (re-search-forward "dead-letters")
      (let ((dead (point)))
@@ -189,8 +189,8 @@
 (ert-deftest rt-vhost-filter-passes-vhost-to-api ()
   (rt--with-stub
    (with-current-buffer (rt--status-buffer)
-     (setq rabbitmq--vhost-filter "staging")
-     (rabbitmq-refresh)
+     (setq mabbit--vhost-filter "staging")
+     (mabbit-refresh)
      (should (cl-find-if (lambda (c) (string-prefix-p "/api/queues/staging" (nth 1 c)))
                          rt--calls)))))
 
@@ -199,10 +199,10 @@
    (with-current-buffer (rt--status-buffer)
      (goto-char (point-min))
      (re-search-forward "^  orders")
-     (should (equal (rabbitmq--require-thing 'rabbitmq-queue "queue")
+     (should (equal (mabbit--require-thing 'mabbit-queue "queue")
                     '("/" . "orders")))
      (goto-char (point-min))
-     (should-error (rabbitmq--require-thing 'rabbitmq-queue "queue")
+     (should-error (mabbit--require-thing 'mabbit-queue "queue")
                    :type 'user-error))))
 
 (ert-deftest rt-refresh-keeps-point-on-same-queue ()
@@ -210,17 +210,17 @@
    (with-current-buffer (rt--status-buffer)
      (goto-char (point-min))
      (re-search-forward "^  dead-letters")
-     (rabbitmq-refresh)
-     (should (equal (rabbitmq--require-thing 'rabbitmq-queue "queue")
+     (mabbit-refresh)
+     (should (equal (mabbit--require-thing 'mabbit-queue "queue")
                     '("/" . "dead-letters"))))))
 
 (ert-deftest rt-api-error-keeps-old-contents ()
   (rt--with-stub
    (with-current-buffer (rt--status-buffer)
      (let ((before (buffer-string)))
-       (cl-letf (((symbol-function 'rabbitmq-api-request)
-                  (lambda (&rest _) (signal 'rabbitmq-api-error '("HTTP 500")))))
-         (rabbitmq-refresh))
+       (cl-letf (((symbol-function 'mabbit-api-request)
+                  (lambda (&rest _) (signal 'mabbit-api-error '("HTTP 500")))))
+         (mabbit-refresh))
        (should (equal before (buffer-string)))))))
 
 ;;;; Detail views
@@ -228,7 +228,7 @@
 (ert-deftest rt-queue-view ()
   (rt--with-stub
    (with-current-buffer (save-window-excursion
-                          (rabbitmq-queue-view '("/" . "orders") rt--profile)
+                          (mabbit-queue-view '("/" . "orders") rt--profile)
                           (current-buffer))
      (let ((text (buffer-string)))
        (should (string-match-p "Queue orders" text))
@@ -245,7 +245,7 @@
      (goto-char (point-min))
      (re-search-forward "^  orders")
      (save-window-excursion
-       (rabbitmq-queue-peek 5)
+       (mabbit-queue-peek 5)
        (let ((text (buffer-string)))
          (should (string-match-p "Messages in orders" text))
          (should (string-match-p "\"item\": \"book\"" text))))
@@ -257,11 +257,11 @@
 ;;;; Publish
 
 (ert-deftest rt-compose-parse ()
-  (let ((msg (rabbitmq--compose-parse
+  (let ((msg (mabbit--compose-parse
               (concat "Exchange: events\nRouting-Key: order.new\n"
                       "Content-Type: application/json\nDelivery-Mode: 2\n"
                       "Header-tenant: acme\n"
-                      rabbitmq--compose-separator "\n{\"a\": 1}\n"))))
+                      mabbit--compose-separator "\n{\"a\": 1}\n"))))
     (should (equal (plist-get msg :exchange) "events"))
     (should (equal (plist-get msg :routing-key) "order.new"))
     (should (equal (plist-get msg :payload) "{\"a\": 1}"))
@@ -272,7 +272,7 @@
                    "acme"))))
 
 (ert-deftest rt-compose-needs-separator ()
-  (should-error (rabbitmq--compose-parse "Exchange: x\n") :type 'user-error))
+  (should-error (mabbit--compose-parse "Exchange: x\n") :type 'user-error))
 
 (ert-deftest rt-publish-roundtrip-from-queue ()
   (rt--with-stub
@@ -280,11 +280,11 @@
      (goto-char (point-min))
      (re-search-forward "^  orders")
      (save-window-excursion
-       (rabbitmq-publish)
-       (should (derived-mode-p 'rabbitmq-compose-mode))
+       (mabbit-publish)
+       (should (derived-mode-p 'mabbit-compose-mode))
        (goto-char (point-max))
        (insert "{\"hello\":true}")
-       (rabbitmq-compose-send))
+       (mabbit-compose-send))
      (let ((call (cl-find-if (lambda (c) (string-suffix-p "/publish" (nth 1 c)))
                              rt--calls)))
        (should call)
@@ -299,40 +299,40 @@
    (with-current-buffer (rt--status-buffer)
      (goto-char (point-min))
      (re-search-forward "^  orders")
-     (rabbitmq-purge)
-     (rabbitmq-delete)
+     (mabbit-purge)
+     (mabbit-delete)
      (should (member '("DELETE" "/api/queues/%2F/orders/contents" nil) rt--calls))
      (should (member '("DELETE" "/api/queues/%2F/orders" nil) rt--calls)))))
 
 (ert-deftest rt-confirmation-modes ()
-  (let ((rabbitmq-confirm-destructive 'name))
+  (let ((mabbit-confirm-destructive 'name))
     (cl-letf (((symbol-function 'read-string) (lambda (&rest _) "orders")))
-      (should (rabbitmq--confirm "Delete" "queue" "orders")))
+      (should (mabbit--confirm "Delete" "queue" "orders")))
     (cl-letf (((symbol-function 'read-string) (lambda (&rest _) "nope")))
-      (should-not (rabbitmq--confirm "Delete" "queue" "orders"))))
-  (let ((rabbitmq-confirm-destructive nil))
-    (should (rabbitmq--confirm "Delete" "queue" "orders"))))
+      (should-not (mabbit--confirm "Delete" "queue" "orders"))))
+  (let ((mabbit-confirm-destructive nil))
+    (should (mabbit--confirm "Delete" "queue" "orders"))))
 
 (ert-deftest rt-builtin-exchange-cannot-be-deleted ()
   (rt--with-stub
-   (should-error (rabbitmq--delete-exchange rt--profile '("/" . "amq.topic"))
+   (should-error (mabbit--delete-exchange rt--profile '("/" . "amq.topic"))
                  :type 'user-error)
-   (should-error (rabbitmq--delete-exchange rt--profile '("/" . ""))
+   (should-error (mabbit--delete-exchange rt--profile '("/" . ""))
                  :type 'user-error)))
 
 (ert-deftest rt-unbind-endpoint ()
   (rt--with-stub
-   (rabbitmq-api-unbind rt--profile "/" "events" 'queue "orders" "order.*")
+   (mabbit-api-unbind rt--profile "/" "events" 'queue "orders" "order.*")
    (should (member '("DELETE" "/api/bindings/%2F/e/events/q/orders/order.%2A" nil)
                    rt--calls))))
 
 ;;;; Sparklines
 
 (ert-deftest rt-sparkline-scaling ()
-  (should (equal (rabbitmq--sparkline '(0 0 0)) "▁▁▁"))
-  (should (equal (rabbitmq--sparkline '(5 5 5)) "███"))
-  (should (equal (rabbitmq--sparkline nil) ""))
-  (let ((s (rabbitmq--sparkline '(0 1 50 100))))
+  (should (equal (mabbit--sparkline '(0 0 0)) "▁▁▁"))
+  (should (equal (mabbit--sparkline '(5 5 5)) "███"))
+  (should (equal (mabbit--sparkline nil) ""))
+  (let ((s (mabbit--sparkline '(0 1 50 100))))
     (should (equal (aref s 0) ?▁))
     (should (equal (aref s 3) ?█))
     ;; a tiny non-zero value stays visibly above zero
@@ -340,19 +340,19 @@
 
 (ert-deftest rt-series-from-samples ()
   ;; The API lists samples newest first.
-  (should (equal (rabbitmq--gauge-series
+  (should (equal (mabbit--gauge-series
                   '((samples ((sample . 9) (timestamp . 3000))
                              ((sample . 4) (timestamp . 2000))
                              ((sample . 0) (timestamp . 1000)))))
                  '(0 4 9)))
   ;; Counters are running totals: 0 -> 30 -> 90 over 30 s steps.
-  (should (equal (rabbitmq--rate-series
+  (should (equal (mabbit--rate-series
                   '((samples ((sample . 90) (timestamp . 61000))
                              ((sample . 30) (timestamp . 31000))
                              ((sample . 0) (timestamp . 1000)))))
                  '(1.0 2.0)))
   ;; A counter reset must not produce a negative rate.
-  (should (equal (rabbitmq--rate-series
+  (should (equal (mabbit--rate-series
                   '((samples ((sample . 2) (timestamp . 31000))
                              ((sample . 50) (timestamp . 1000)))))
                  '(0))))
@@ -392,34 +392,34 @@
 
 (ert-deftest rt-policies-view-and-definition-parsing ()
   (rt--with-stub
-   (with-current-buffer (rt--view-buffer #'rabbitmq-policies "*rabbitmq-policies: test*")
+   (with-current-buffer (rt--view-buffer #'mabbit-policies "*mabbit-policies: test*")
      (should (string-match-p "Policies (1)" (buffer-string)))
      (should (string-match-p "\"message-ttl\": 1000" (buffer-string)))
      (rt--goto "^  ttl")
-     (should (equal (rabbitmq--require-thing 'rabbitmq-policy "policy")
+     (should (equal (mabbit--require-thing 'mabbit-policy "policy")
                     '("/" . "ttl")))))
-  (should (equal (rabbitmq--parse-definition "{\"a\": false, \"b\": [1]}")
+  (should (equal (mabbit--parse-definition "{\"a\": false, \"b\": [1]}")
                  '((a . :false) (b . [1]))))
-  (should-error (rabbitmq--parse-definition "[1]") :type 'user-error)
-  (should-error (rabbitmq--parse-definition "{oops") :type 'user-error))
+  (should-error (mabbit--parse-definition "[1]") :type 'user-error)
+  (should-error (mabbit--parse-definition "{oops") :type 'user-error))
 
 (ert-deftest rt-policy-create-edit-delete ()
   (rt--with-stub
-   (cl-letf (((symbol-function 'rabbitmq-api-vhosts)
+   (cl-letf (((symbol-function 'mabbit-api-vhosts)
               (lambda (_) '(((name . "/"))))))
-     (with-current-buffer (rt--view-buffer #'rabbitmq-policies "*rabbitmq-policies: test*")
+     (with-current-buffer (rt--view-buffer #'mabbit-policies "*mabbit-policies: test*")
        (rt--with-answers '("/" "mine" "^m\\." "queues" 2 "{\"max-length\": 9}")
-                         (rabbitmq-create-policy))
+                         (mabbit-create-policy))
        (let ((body (nth 2 (rt--last-call "PUT" "/api/policies/%2F/mine"))))
          (should (equal (alist-get 'pattern body) "^m\\."))
          (should (equal (alist-get 'priority body) 2))
          (should (equal (alist-get 'apply-to body) "queues"))
          (should (equal (alist-get 'max-length (alist-get 'definition body)) 9)))
        (rt--goto "^  ttl")
-       (rt--with-answers '("^q" "queues" 1 "{\"message-ttl\": 5}") (rabbitmq-edit))
+       (rt--with-answers '("^q" "queues" 1 "{\"message-ttl\": 5}") (mabbit-edit))
        (should (rt--last-call "PUT" "/api/policies/%2F/ttl"))
        (rt--goto "^  ttl")
-       (rabbitmq-delete)
+       (mabbit-delete)
        (should (rt--last-call "DELETE" "/api/policies/%2F/ttl"))))))
 
 ;;;; Users and permissions
@@ -427,27 +427,27 @@
 (ert-deftest rt-set-tags-never-wipes-the-password ()
   "A bare tags update erases the password on the broker, so the hash goes along."
   (rt--with-stub
-   (rabbitmq-api-set-user-tags rt--profile "alice" "management")
+   (mabbit-api-set-user-tags rt--profile "alice" "management")
    (let ((body (nth 2 (rt--last-call "PUT" "/api/users/alice"))))
      (should (equal (alist-get 'password_hash body) "H1"))
      (should (equal (alist-get 'hashing_algorithm body) "sha256"))
      (should (equal (alist-get 'tags body) "management")))
    ;; A user that has no password stays without one; no hash is invented.
-   (rabbitmq-api-set-user-tags rt--profile "nopw" "monitoring")
+   (mabbit-api-set-user-tags rt--profile "nopw" "monitoring")
    (let ((body (nth 2 (rt--last-call "PUT" "/api/users/nopw"))))
      (should-not (assq 'password_hash body))
      (should (equal (alist-get 'tags body) "monitoring")))))
 
 (ert-deftest rt-set-password-keeps-tags ()
   (rt--with-stub
-   (rabbitmq-api-set-password rt--profile "alice" "n3w")
+   (mabbit-api-set-password rt--profile "alice" "n3w")
    (let ((body (nth 2 (rt--last-call "PUT" "/api/users/alice"))))
      (should (equal (alist-get 'password body) "n3w"))
      (should (equal (alist-get 'tags body) "monitoring")))))
 
 (ert-deftest rt-users-view ()
   (rt--with-stub
-   (with-current-buffer (rt--view-buffer #'rabbitmq-users "*rabbitmq-users: test*")
+   (with-current-buffer (rt--view-buffer #'mabbit-users "*mabbit-users: test*")
      (let ((text (buffer-string)))
        (should (string-match-p "Users (3)" text))
        (should (string-match-p "no password" text))
@@ -455,38 +455,38 @@
        (should (string-match-p "(no vhost permissions)" text))
        (should-not (string-match-p "H1\\|H2" text)))   ; hashes never shown
      (rt--goto "^  alice")
-     (should (equal (rabbitmq--user-at-point) "alice"))
+     (should (equal (mabbit--user-at-point) "alice"))
      ;; a permission row resolves to its user too
      (rt--goto "vhost stg")
-     (should (equal (rabbitmq--user-at-point) "alice")))))
+     (should (equal (mabbit--user-at-point) "alice")))))
 
 (ert-deftest rt-revoke-and-delete-user ()
   (rt--with-stub
-   (with-current-buffer (rt--view-buffer #'rabbitmq-users "*rabbitmq-users: test*")
+   (with-current-buffer (rt--view-buffer #'mabbit-users "*mabbit-users: test*")
      (rt--goto "vhost stg")
-     (rabbitmq-delete)
+     (mabbit-delete)
      (should (rt--last-call "DELETE" "/api/permissions/stg/alice"))
      (rt--goto "^  nopw")
-     (rabbitmq-delete)
+     (mabbit-delete)
      (should (rt--last-call "DELETE" "/api/users/nopw"))
      ;; the account this profile signs in with is protected
      (let ((rt--profile* (list "test" :url "http://mq.test:15672" :user "alice"
                                :password "p")))
-       (should-error (rabbitmq--delete-user rt--profile* "alice")
+       (should-error (mabbit--delete-user rt--profile* "alice")
                      :type 'user-error)))))
 
 (ert-deftest rt-create-user-and-grant ()
   (rt--with-stub
-   (cl-letf (((symbol-function 'rabbitmq-api-vhosts)
+   (cl-letf (((symbol-function 'mabbit-api-vhosts)
               (lambda (_) '(((name . "/")) ((name . "stg"))))))
-     (with-current-buffer (rt--view-buffer #'rabbitmq-users "*rabbitmq-users: test*")
+     (with-current-buffer (rt--view-buffer #'mabbit-users "*mabbit-users: test*")
        (rt--with-answers '("zed" "s3cret" ("monitoring" "management"))
-                         (rabbitmq-create-user))
+                         (mabbit-create-user))
        (let ((body (nth 2 (rt--last-call "PUT" "/api/users/zed"))))
          (should (equal (alist-get 'tags body) "monitoring,management"))
          (should (equal (alist-get 'password body) "s3cret")))
        (rt--goto "^  alice")
-       (rt--with-answers '("stg" "^c" "^w" "^r") (rabbitmq-grant-permissions))
+       (rt--with-answers '("stg" "^c" "^w" "^r") (mabbit-grant-permissions))
        (let ((body (nth 2 (rt--last-call "PUT" "/api/permissions/stg/alice"))))
          (should (equal (alist-get 'configure body) "^c"))
          (should (equal (alist-get 'write body) "^w"))
@@ -495,21 +495,21 @@
        (rt--goto "^  alice")
        (let ((before (length rt--calls)))
          (rt--with-answers '("")
-                           (should-error (rabbitmq-user-set-password) :type 'user-error))
+                           (should-error (mabbit-user-set-password) :type 'user-error))
          (should (= before (length rt--calls))))))))
 
 ;;;; Shovels and federation
 
 (ert-deftest rt-redact-uri ()
-  (should (equal (rabbitmq--redact-uri "amqp://u:secret@host:5672/v")
+  (should (equal (mabbit--redact-uri "amqp://u:secret@host:5672/v")
                  "amqp://u:***@host:5672/v"))
-  (should (equal (rabbitmq--redact-uri "amqp://host") "amqp://host"))
-  (should (equal (rabbitmq--redact-uri nil) "-")))
+  (should (equal (mabbit--redact-uri "amqp://host") "amqp://host"))
+  (should (equal (mabbit--redact-uri nil) "-")))
 
 (ert-deftest rt-links-view-redacts-and-shows-errors ()
   (rt--with-stub
    (let ((rt--plugins-on t))
-     (with-current-buffer (rt--view-buffer #'rabbitmq-links "*rabbitmq-links: test*")
+     (with-current-buffer (rt--view-buffer #'mabbit-links "*mabbit-links: test*")
        (let ((text (buffer-string)))
          (should (string-match-p "Shovels (2)" text))
          (should (string-match-p "queue in  →  exchange out" text))
@@ -522,7 +522,7 @@
 (ert-deftest rt-links-view-without-plugins ()
   (rt--with-stub
    (let ((rt--plugins-on nil))
-     (with-current-buffer (rt--view-buffer #'rabbitmq-links "*rabbitmq-links: test*")
+     (with-current-buffer (rt--view-buffer #'mabbit-links "*mabbit-links: test*")
        (should (string-match-p "rabbitmq_shovel_management is not enabled" (buffer-string)))
        (should (string-match-p "rabbitmq_federation_management is not enabled"
                                (buffer-string)))))))
@@ -530,63 +530,63 @@
 (ert-deftest rt-restart-shovel ()
   (rt--with-stub
    (let ((rt--plugins-on t))
-     (with-current-buffer (rt--view-buffer #'rabbitmq-links "*rabbitmq-links: test*")
+     (with-current-buffer (rt--view-buffer #'mabbit-links "*mabbit-links: test*")
        (rt--goto "● sh1")
-       (rt--with-answers '(t) (rabbitmq-restart-shovel))
+       (rt--with-answers '(t) (mabbit-restart-shovel))
        (should (rt--last-call "DELETE" "/api/shovels/vhost/%2F/sh1/restart"))
        ;; static shovels cannot be restarted through the API
        (rt--goto "● sh2")
-       (should-error (rabbitmq-restart-shovel) :type 'user-error)))))
+       (should-error (mabbit-restart-shovel) :type 'user-error)))))
 
 ;;;; Visuals
 
 (ert-deftest rt-icons-modes ()
-  (let ((rabbitmq-icons nil))
-    (should (equal (rabbitmq--icon 'queue) ""))
-    (should (equal (rabbitmq--icon-pad) "")))
-  (let ((rabbitmq-icons 'unicode))
-    (should (equal (substring-no-properties (rabbitmq--icon 'queue)) "≡ "))
-    (should (equal (rabbitmq--icon-pad) "  "))
+  (let ((mabbit-icons nil))
+    (should (equal (mabbit--icon 'queue) ""))
+    (should (equal (mabbit--icon-pad) "")))
+  (let ((mabbit-icons 'unicode))
+    (should (equal (substring-no-properties (mabbit--icon 'queue)) "≡ "))
+    (should (equal (mabbit--icon-pad) "  "))
     ;; an unknown kind draws nothing instead of failing
-    (should (equal (rabbitmq--icon 'no-such-kind) ""))
+    (should (equal (mabbit--icon 'no-such-kind) ""))
     ;; quorum queues and exchange types get their own glyphs
-    (should-not (equal (rabbitmq--queue-icon "quorum") (rabbitmq--queue-icon "classic")))
-    (should-not (equal (rabbitmq--exchange-icon "topic" "x")
-                       (rabbitmq--exchange-icon "fanout" "x"))))
+    (should-not (equal (mabbit--queue-icon "quorum") (mabbit--queue-icon "classic")))
+    (should-not (equal (mabbit--exchange-icon "topic" "x")
+                       (mabbit--exchange-icon "fanout" "x"))))
   ;; nerd-icons requested but not installed: degrade to Unicode, never error
-  (let ((rabbitmq-icons 'nerd-icons))
+  (let ((mabbit-icons 'nerd-icons))
     (cl-letf (((symbol-function 'require) (lambda (&rest _) nil)))
-      (should (string-match-p "≡" (rabbitmq--icon 'queue))))))
+      (should (string-match-p "≡" (mabbit--icon 'queue))))))
 
 (ert-deftest rt-count-faces-and-bars ()
-  (let ((rabbitmq-count-high 1000) (rabbitmq-count-critical 100000))
-    (should (eq (rabbitmq--count-face 0) 'rabbitmq-count-zero))
-    (should (eq (rabbitmq--count-face 5) 'default))
-    (should (eq (rabbitmq--count-face 1000) 'rabbitmq-count-high))
-    (should (eq (rabbitmq--count-face 100000) 'rabbitmq-count-critical))
-    (should (eq (rabbitmq--count-face nil) 'rabbitmq-label)))
-  (should (eq (rabbitmq--level-face 0.5) 'rabbitmq-ok))
-  (should (eq (rabbitmq--level-face 0.75) 'rabbitmq-warn))
-  (should (eq (rabbitmq--level-face 0.95) 'rabbitmq-bad))
-  (let ((bar (rabbitmq--bar 0.5 8 'rabbitmq-ok)))
+  (let ((mabbit-count-high 1000) (mabbit-count-critical 100000))
+    (should (eq (mabbit--count-face 0) 'mabbit-count-zero))
+    (should (eq (mabbit--count-face 5) 'default))
+    (should (eq (mabbit--count-face 1000) 'mabbit-count-high))
+    (should (eq (mabbit--count-face 100000) 'mabbit-count-critical))
+    (should (eq (mabbit--count-face nil) 'mabbit-label)))
+  (should (eq (mabbit--level-face 0.5) 'mabbit-ok))
+  (should (eq (mabbit--level-face 0.75) 'mabbit-warn))
+  (should (eq (mabbit--level-face 0.95) 'mabbit-bad))
+  (let ((bar (mabbit--bar 0.5 8 'mabbit-ok)))
     (should (equal (substring-no-properties bar) "━━━━────"))
-    (should (eq (get-text-property 0 'face bar) 'rabbitmq-ok))
-    (should (eq (get-text-property 7 'face bar) 'rabbitmq-bar-empty)))
+    (should (eq (get-text-property 0 'face bar) 'mabbit-ok))
+    (should (eq (get-text-property 7 'face bar) 'mabbit-bar-empty)))
   ;; out-of-range input is clamped
-  (should (equal (substring-no-properties (rabbitmq--bar 7 4 'rabbitmq-ok)) "━━━━"))
-  (should (equal (substring-no-properties (rabbitmq--bar -1 4 'rabbitmq-ok)) "────"))
+  (should (equal (substring-no-properties (mabbit--bar 7 4 'mabbit-ok)) "━━━━"))
+  (should (equal (substring-no-properties (mabbit--bar -1 4 'mabbit-ok)) "────"))
   ;; a tiny but non-zero value still shows one cell; exactly zero shows none
-  (should (equal (substring-no-properties (rabbitmq--bar 0.01 8 'rabbitmq-ok)) "━───────"))
-  (should (equal (substring-no-properties (rabbitmq--bar 0 8 'rabbitmq-ok)) "────────")))
+  (should (equal (substring-no-properties (mabbit--bar 0.01 8 'mabbit-ok)) "━───────"))
+  (should (equal (substring-no-properties (mabbit--bar 0 8 'mabbit-ok)) "────────")))
 
 (ert-deftest rt-sparkline-faces ()
-  (let ((s (rabbitmq--sparkline '(0 0 4 8))))
-    (should (eq (get-text-property 0 'face s) 'rabbitmq-bar-empty))
-    (should (eq (get-text-property 2 'face s) 'rabbitmq-spark))
-    (should (eq (get-text-property 3 'face s) 'rabbitmq-spark))))
+  (let ((s (mabbit--sparkline '(0 0 4 8))))
+    (should (eq (get-text-property 0 'face s) 'mabbit-bar-empty))
+    (should (eq (get-text-property 2 'face s) 'mabbit-spark))
+    (should (eq (get-text-property 3 'face s) 'mabbit-spark))))
 
 (ert-deftest rt-fontify-json ()
-  (let ((s (rabbitmq--fontify-json "{\n  \"ttl\": 5,\n  \"mode\": \"true story\",\n  \"on\": true\n}")))
+  (let ((s (mabbit--fontify-json "{\n  \"ttl\": 5,\n  \"mode\": \"true story\",\n  \"on\": true\n}")))
     (let ((face-at (lambda (re) (string-match re s) (get-text-property (match-beginning 0) 'face s))))
       (should (eq (funcall face-at "\"ttl\"") 'font-lock-variable-name-face))
       (should (eq (funcall face-at "\"true story\"") 'font-lock-string-face))
@@ -597,14 +597,14 @@
     (should (eq (get-text-property (match-beginning 0) 'face s) 'font-lock-string-face))))
 
 (ert-deftest rt-permission-cells ()
-  (should (equal (substring-no-properties (rabbitmq--perm-cell ".*" 5)) "all  "))
-  (should (equal (substring-no-properties (rabbitmq--perm-cell "" 5)) "none "))
-  (should (eq (get-text-property 0 'face (rabbitmq--perm-cell "^q" 5))
+  (should (equal (substring-no-properties (mabbit--perm-cell ".*" 5)) "all  "))
+  (should (equal (substring-no-properties (mabbit--perm-cell "" 5)) "none "))
+  (should (eq (get-text-property 0 'face (mabbit--perm-cell "^q" 5))
               'font-lock-string-face)))
 
 (ert-deftest rt-status-with-icons-and-bars ()
   (rt--with-stub
-   (let ((rabbitmq-icons 'unicode) (rabbitmq-show-bars t))
+   (let ((mabbit-icons 'unicode) (mabbit-show-bars t))
      (with-current-buffer (rt--status-buffer)
        (let ((text (buffer-string)))
          (should (string-match-p "◆ Broker" text))
@@ -616,25 +616,25 @@
        ;; the biggest backlog gets the fullest bar
        (goto-char (point-min)) (re-search-forward "dead-letters.*")
        (should (string-match-p "━━━━━━" (match-string 0))))
-     (let ((rabbitmq-show-bars nil))
+     (let ((mabbit-show-bars nil))
        (with-current-buffer (rt--status-buffer)
          (should-not (string-match-p "load" (buffer-string))))))))
 
 (ert-deftest rt-header-line ()
   (rt--with-stub
    (with-current-buffer (rt--status-buffer)
-     (setq rabbitmq--vhost-filter "stg" rabbitmq--name-filter "^o")
-     (rabbitmq-refresh)
-     (let ((h (substring-no-properties (rabbitmq--header-line))))
+     (setq mabbit--vhost-filter "stg" mabbit--name-filter "^o")
+     (mabbit-refresh)
+     (let ((h (substring-no-properties (mabbit--header-line))))
        (should (string-match-p "test" h))
        (should (string-match-p "mq.test:15672" h))
        (should (string-match-p "vhost stg" h))
        (should (string-match-p "filter \\^o" h))
        (should (string-match-p "updated [0-9:]+" h))
        (should-not (string-match-p "auto" h)))
-     (rabbitmq-auto-refresh-mode 1)
-     (should (string-match-p "auto 5s" (rabbitmq--header-line)))
-     (rabbitmq-auto-refresh-mode -1))))
+     (mabbit-auto-refresh-mode 1)
+     (should (string-match-p "auto 5s" (mabbit--header-line)))
+     (mabbit-auto-refresh-mode -1))))
 
 ;;;; Evil
 
@@ -653,16 +653,16 @@
    (rt--with-stub
     (let ((rt--plugins-on t))
       (dolist (spec `((,#'rt--status-buffer)
-                      (,(lambda () (rt--view-buffer #'rabbitmq-policies "*rabbitmq-policies: test*")))
-                      (,(lambda () (rt--view-buffer #'rabbitmq-users "*rabbitmq-users: test*")))
-                      (,(lambda () (rt--view-buffer #'rabbitmq-links "*rabbitmq-links: test*")))))
+                      (,(lambda () (rt--view-buffer #'mabbit-policies "*mabbit-policies: test*")))
+                      (,(lambda () (rt--view-buffer #'mabbit-users "*mabbit-users: test*")))
+                      (,(lambda () (rt--view-buffer #'mabbit-links "*mabbit-links: test*")))))
         (with-current-buffer (funcall (car spec))
           (should (eq evil-state 'motion)))))
     ;; the publish compose buffer is for typing
     (with-current-buffer (rt--status-buffer)
       (rt--goto "^  orders")
-      (save-window-excursion (rabbitmq-publish))
-      (with-current-buffer "*rabbitmq-publish: test /*"
+      (save-window-excursion (mabbit-publish))
+      (with-current-buffer "*mabbit-publish: test /*"
         (should (eq evil-state 'insert)))))))
 
 (ert-deftest rt-evil-keys-resolve-in-motion-and-normal-state ()
@@ -718,20 +718,20 @@
   (rt--with-evil
    (rt--with-stub
     (let ((rt--plugins-on t))
-      (dolist (buf (list (rt--view-buffer #'rabbitmq-policies "*rabbitmq-policies: test*")
-                         (rt--view-buffer #'rabbitmq-users "*rabbitmq-users: test*")
-                         (rt--view-buffer #'rabbitmq-links "*rabbitmq-links: test*")))
+      (dolist (buf (list (rt--view-buffer #'mabbit-policies "*mabbit-policies: test*")
+                         (rt--view-buffer #'mabbit-users "*mabbit-users: test*")
+                         (rt--view-buffer #'mabbit-links "*mabbit-links: test*")))
         (with-current-buffer buf
-          (should (eq (rt--key "gr") 'rabbitmq-refresh))
-          (should (eq (rt--key "x") 'rabbitmq-delete))
-          (should (eq (rt--key "e") 'rabbitmq-edit))
+          (should (eq (rt--key "gr") 'mabbit-refresh))
+          (should (eq (rt--key "x") 'mabbit-delete))
+          (should (eq (rt--key "e") 'mabbit-edit))
           (should (eq (rt--key "j") 'evil-next-line))))
       ;; queue detail and message buffers too
       (with-current-buffer (rt--status-buffer)
         (rt--goto "^  orders")
-        (save-window-excursion (rabbitmq-queue-view '("/" . "orders") rt--profile))
-        (with-current-buffer "*rabbitmq-queue: test / orders*"
-          (should (eq (rt--key "gr") 'rabbitmq-refresh))))))))
+        (save-window-excursion (mabbit-queue-view '("/" . "orders") rt--profile))
+        (with-current-buffer "*mabbit-queue: test / orders*"
+          (should (eq (rt--key "gr") 'mabbit-refresh))))))))
 
 (ert-deftest rt-evil-initial-state-is-configurable ()
   (rt--with-evil
@@ -743,7 +743,7 @@
             (with-current-buffer (rt--status-buffer)
               (should (eq evil-state 'emacs))
               ;; in Emacs state the plain Emacs bindings apply
-              (should (eq (rt--key "g") 'rabbitmq-refresh)))))
+              (should (eq (rt--key "g") 'mabbit-refresh)))))
       (mabbit-evil-setup)))))
 
 (provide 'mabbit-tests)

@@ -1,4 +1,4 @@
-;;; mabbit-views.el --- Detail views and actions for rabbitmq.el  -*- lexical-binding: t; -*-
+;;; mabbit-views.el --- Detail views and actions for mabbit.el  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026
 
@@ -7,7 +7,7 @@
 ;; Keywords: tools comm
 ;; SPDX-License-Identifier: GPL-3.0-or-later
 
-;; This file is part of rabbitmq.el.
+;; This file is part of mabbit.el.
 
 ;;; Commentary:
 
@@ -23,28 +23,28 @@
 (require 'mabbit-api)
 (require 'mabbit-ui)
 
-(defvar rabbitmq--vhost-filter)
+(defvar mabbit--vhost-filter)
 
-(declare-function rabbitmq--delete-policy "rabbitmq-admin")
-(declare-function rabbitmq--delete-user "rabbitmq-admin")
-(declare-function rabbitmq--revoke-permissions "rabbitmq-admin")
+(declare-function mabbit--delete-policy "mabbit-admin")
+(declare-function mabbit--delete-user "mabbit-admin")
+(declare-function mabbit--revoke-permissions "mabbit-admin")
 
-(define-derived-mode rabbitmq-queue-mode rabbitmq-mode "RabbitMQ:Queue"
+(define-derived-mode mabbit-queue-mode mabbit-mode "RabbitMQ:Queue"
   "Major mode for a single queue's detail buffer.")
 
-(define-derived-mode rabbitmq-exchange-mode rabbitmq-mode "RabbitMQ:Exchange"
+(define-derived-mode mabbit-exchange-mode mabbit-mode "RabbitMQ:Exchange"
   "Major mode for a single exchange's detail buffer.")
 
-(define-derived-mode rabbitmq-messages-mode rabbitmq-mode "RabbitMQ:Messages"
+(define-derived-mode mabbit-messages-mode mabbit-mode "RabbitMQ:Messages"
   "Major mode for peeked messages of a queue.")
 
 ;;;; Shared rendering
 
-(defun rabbitmq--exchange-display (name)
+(defun mabbit--exchange-display (name)
   "Display name for exchange NAME, which is empty for the default exchange."
   (if (string-empty-p name) "(AMQP default)" name))
 
-(defun rabbitmq--flags (obj)
+(defun mabbit--flags (obj)
   "Describe durable, auto-delete, exclusive and internal flags of OBJ."
   (let ((flags (delq nil
                      (list (and (alist-get 'durable obj) "durable")
@@ -53,7 +53,7 @@
                            (and (alist-get 'internal obj) "internal")))))
     (if flags (string-join flags ", ") "-")))
 
-(defun rabbitmq--binding-ident (b)
+(defun mabbit--binding-ident (b)
   "Return the identity list of binding B used as a section value."
   (list (alist-get 'vhost b)
         (alist-get 'source b)
@@ -61,181 +61,181 @@
         (alist-get 'destination b)
         (alist-get 'properties_key b)))
 
-(defun rabbitmq--binding-line (b)
+(defun mabbit--binding-line (b)
   "Return the one-line description of binding B."
   (let ((args (alist-get 'arguments b)))
-    (concat (propertize (rabbitmq--exchange-display (alist-get 'source b))
-                        'face 'rabbitmq-name)
+    (concat (propertize (mabbit--exchange-display (alist-get 'source b))
+                        'face 'mabbit-name)
             " → "
-            (rabbitmq--label (format "%s " (or (alist-get 'destination_type b)
+            (mabbit--label (format "%s " (or (alist-get 'destination_type b)
                                                "queue")))
-            (propertize (alist-get 'destination b) 'face 'rabbitmq-name)
-            (rabbitmq--label "   key: ")
+            (propertize (alist-get 'destination b) 'face 'mabbit-name)
+            (mabbit--label "   key: ")
             (let ((key (alist-get 'routing_key b)))
               (if (string-empty-p (or key "")) "(none)" key))
-            (if args (rabbitmq--label (format "   args: %s"
-                                              (rabbitmq--format-args args)))
+            (if args (mabbit--label (format "   args: %s"
+                                              (mabbit--format-args args)))
               ""))))
 
-(defun rabbitmq--insert-bindings (title bindings)
+(defun mabbit--insert-bindings (title bindings)
   "Insert a collapsible section TITLE listing BINDINGS."
-  (magit-insert-section (rabbitmq-bindings title)
-    (magit-insert-heading (rabbitmq--heading title (length bindings) 'binding))
+  (magit-insert-section (mabbit-bindings title)
+    (magit-insert-heading (mabbit--heading title (length bindings) 'binding))
     (dolist (b bindings)
       (if (string-empty-p (alist-get 'source b))
-          (insert "  " (rabbitmq--icon 'binding) (rabbitmq--binding-line b)
-                  (rabbitmq--label "  (implicit)") "\n")
-        (magit-insert-section (rabbitmq-binding (rabbitmq--binding-ident b))
-          (magit-insert-heading "  " (rabbitmq--icon 'binding)
-            (rabbitmq--binding-line b)))))
+          (insert "  " (mabbit--icon 'binding) (mabbit--binding-line b)
+                  (mabbit--label "  (implicit)") "\n")
+        (magit-insert-section (mabbit-binding (mabbit--binding-ident b))
+          (magit-insert-heading "  " (mabbit--icon 'binding)
+            (mabbit--binding-line b)))))
     (insert "\n")))
 
 ;;;; Queue view
 
-(defun rabbitmq--fetch-queue (profile ident)
+(defun mabbit--fetch-queue (profile ident)
   "Fetch the queue IDENT = (VHOST . NAME) and its bindings from PROFILE."
-  (list :queue (rabbitmq-api-queue profile (car ident) (cdr ident) t)
-        :bindings (rabbitmq-api-queue-bindings profile (car ident) (cdr ident))))
+  (list :queue (mabbit-api-queue profile (car ident) (cdr ident) t)
+        :bindings (mabbit-api-queue-bindings profile (car ident) (cdr ident))))
 
-(defun rabbitmq--insert-queue-view (ident data)
-  "Draw the queue IDENT using DATA from `rabbitmq--fetch-queue'."
+(defun mabbit--insert-queue-view (ident data)
+  "Draw the queue IDENT using DATA from `mabbit--fetch-queue'."
   (let* ((q (plist-get data :queue))
          (ready (alist-get 'messages_ready q))
          (unacked (alist-get 'messages_unacknowledged q))
          (consumers (alist-get 'consumers q))
          (state (alist-get 'state q))
          (details (alist-get 'consumer_details q)))
-    (magit-insert-section (rabbitmq-queue ident)
+    (magit-insert-section (mabbit-queue ident)
       (magit-insert-heading
-        (rabbitmq--queue-icon (alist-get 'type q))
+        (mabbit--queue-icon (alist-get 'type q))
         (propertize "Queue " 'face 'magit-section-heading)
-        (propertize (cdr ident) 'face 'rabbitmq-name)
-        (rabbitmq--label (format "   vhost %s" (car ident))))
-      (rabbitmq--kv "State" (or state "-") (rabbitmq--state-face state))
-      (rabbitmq--kv "Type" (or (alist-get 'type q) "classic")
-                    (rabbitmq--queue-type-face (alist-get 'type q)))
-      (rabbitmq--kv "Node" (or (alist-get 'node q) "-"))
-      (rabbitmq--kv "Flags" (rabbitmq--flags q))
-      (rabbitmq--kv "Policy" (or (alist-get 'policy q) "-"))
-      (rabbitmq--kv "Messages"
+        (propertize (cdr ident) 'face 'mabbit-name)
+        (mabbit--label (format "   vhost %s" (car ident))))
+      (mabbit--kv "State" (or state "-") (mabbit--state-face state))
+      (mabbit--kv "Type" (or (alist-get 'type q) "classic")
+                    (mabbit--queue-type-face (alist-get 'type q)))
+      (mabbit--kv "Node" (or (alist-get 'node q) "-"))
+      (mabbit--kv "Flags" (mabbit--flags q))
+      (mabbit--kv "Policy" (or (alist-get 'policy q) "-"))
+      (mabbit--kv "Messages"
                     (format "%s ready, %s unacked, %s total"
-                            (rabbitmq--count-str ready)
-                            (rabbitmq--count-str unacked)
-                            (rabbitmq--count-str (alist-get 'messages q))))
+                            (mabbit--count-str ready)
+                            (mabbit--count-str unacked)
+                            (mabbit--count-str (alist-get 'messages q))))
       (if (and (eql consumers 0) (numberp ready) (> ready 0))
-          (rabbitmq--kv "Consumers" "0 (backlog without consumers)"
-                        'rabbitmq-warn)
-        (rabbitmq--kv "Consumers" (rabbitmq--count consumers)))
-      (rabbitmq--kv "Memory" (rabbitmq--bytes (alist-get 'memory q)))
-      (rabbitmq--kv "Rates"
+          (mabbit--kv "Consumers" "0 (backlog without consumers)"
+                        'mabbit-warn)
+        (mabbit--kv "Consumers" (mabbit--count consumers)))
+      (mabbit--kv "Memory" (mabbit--bytes (alist-get 'memory q)))
+      (mabbit--kv "Rates"
                     (format "in %s   out %s   ack %s"
-                            (rabbitmq--rate (rabbitmq--get q 'message_stats
+                            (mabbit--rate (mabbit--get q 'message_stats
                                                            'publish_details 'rate))
-                            (rabbitmq--rate (rabbitmq--get q 'message_stats
+                            (mabbit--rate (mabbit--get q 'message_stats
                                                            'deliver_get_details 'rate))
-                            (rabbitmq--rate (rabbitmq--get q 'message_stats
+                            (mabbit--rate (mabbit--get q 'message_stats
                                                            'ack_details 'rate))))
-      (rabbitmq--spark-kv "Ready depth"
-                          (rabbitmq--gauge-series
+      (mabbit--spark-kv "Ready depth"
+                          (mabbit--gauge-series
                            (alist-get 'messages_ready_details q))
-                          #'rabbitmq--count)
-      (rabbitmq--spark-kv "Unacked depth"
-                          (rabbitmq--gauge-series
+                          #'mabbit--count)
+      (mabbit--spark-kv "Unacked depth"
+                          (mabbit--gauge-series
                            (alist-get 'messages_unacknowledged_details q))
-                          #'rabbitmq--count)
+                          #'mabbit--count)
       (when (alist-get 'leader q)
-        (rabbitmq--kv "Leader" (alist-get 'leader q))
-        (rabbitmq--kv "Members" (string-join (alist-get 'members q) ", ")))
-      (rabbitmq--kv "Arguments"
-                    (rabbitmq--format-args (alist-get 'arguments q)))
+        (mabbit--kv "Leader" (alist-get 'leader q))
+        (mabbit--kv "Members" (string-join (alist-get 'members q) ", ")))
+      (mabbit--kv "Arguments"
+                    (mabbit--format-args (alist-get 'arguments q)))
       (insert "\n")
-      (rabbitmq--insert-bindings "Bindings" (plist-get data :bindings))
-      (magit-insert-section (rabbitmq-consumers)
+      (mabbit--insert-bindings "Bindings" (plist-get data :bindings))
+      (magit-insert-section (mabbit-consumers)
         (magit-insert-heading
-          (rabbitmq--heading "Consumers" (length details) 'consumer))
+          (mabbit--heading "Consumers" (length details) 'consumer))
         (dolist (c details)
-          (insert "  " (rabbitmq--icon 'consumer)
+          (insert "  " (mabbit--icon 'consumer)
                   (propertize (or (alist-get 'consumer_tag c) "?")
-                              'face 'rabbitmq-name)
-                  (rabbitmq--label "   channel ")
-                  (or (rabbitmq--get c 'channel_details 'name) "-")
-                  (rabbitmq--label "   prefetch ")
+                              'face 'mabbit-name)
+                  (mabbit--label "   channel ")
+                  (or (mabbit--get c 'channel_details 'name) "-")
+                  (mabbit--label "   prefetch ")
                   (format "%s" (or (alist-get 'prefetch_count c) "-"))
-                  (if (alist-get 'ack_required c) "" (rabbitmq--label "   no-ack"))
+                  (if (alist-get 'ack_required c) "" (mabbit--label "   no-ack"))
                   "\n"))
         (insert "\n")))))
 
 ;;;###autoload
-(defun rabbitmq-queue-view (ident &optional profile)
+(defun mabbit-queue-view (ident &optional profile)
   "Show details of the queue IDENT, a cons (VHOST . NAME), on PROFILE."
-  (let* ((profile (or profile rabbitmq--profile))
-         (buffer (rabbitmq--make-buffer
-                  (format "*rabbitmq-queue: %s %s %s*"
+  (let* ((profile (or profile mabbit--profile))
+         (buffer (mabbit--make-buffer
+                  (format "*mabbit-queue: %s %s %s*"
                           (car profile) (car ident) (cdr ident))
-                  'rabbitmq-queue-mode profile
+                  'mabbit-queue-mode profile
                   (lambda ()
-                    (rabbitmq--redraw
-                     (lambda () (rabbitmq--fetch-queue profile ident))
-                     (lambda (data) (rabbitmq--insert-queue-view ident data)))))))
-    (with-current-buffer buffer (rabbitmq-refresh))
-    (rabbitmq--display buffer)))
+                    (mabbit--redraw
+                     (lambda () (mabbit--fetch-queue profile ident))
+                     (lambda (data) (mabbit--insert-queue-view ident data)))))))
+    (with-current-buffer buffer (mabbit-refresh))
+    (mabbit--display buffer)))
 
 ;;;; Exchange view
 
-(defun rabbitmq--fetch-exchange (profile ident)
+(defun mabbit--fetch-exchange (profile ident)
   "Fetch the exchange IDENT = (VHOST . NAME) and its bindings."
   (let ((vhost (car ident)) (name (cdr ident)))
-    (list :exchange (rabbitmq-api-exchange profile vhost name)
-          :incoming (rabbitmq-api-exchange-bindings profile vhost name
+    (list :exchange (mabbit-api-exchange profile vhost name)
+          :incoming (mabbit-api-exchange-bindings profile vhost name
                                                     'destination)
-          :outgoing (rabbitmq-api-exchange-bindings profile vhost name
+          :outgoing (mabbit-api-exchange-bindings profile vhost name
                                                     'source))))
 
-(defun rabbitmq--insert-exchange-view (ident data)
-  "Draw the exchange IDENT using DATA from `rabbitmq--fetch-exchange'."
+(defun mabbit--insert-exchange-view (ident data)
+  "Draw the exchange IDENT using DATA from `mabbit--fetch-exchange'."
   (let ((x (plist-get data :exchange)))
-    (magit-insert-section (rabbitmq-exchange ident)
+    (magit-insert-section (mabbit-exchange ident)
       (magit-insert-heading
-        (rabbitmq--exchange-icon (alist-get 'type x) (cdr ident))
+        (mabbit--exchange-icon (alist-get 'type x) (cdr ident))
         (propertize "Exchange " 'face 'magit-section-heading)
-        (propertize (rabbitmq--exchange-display (cdr ident))
-                    'face 'rabbitmq-name)
-        (rabbitmq--label (format "   vhost %s" (car ident))))
-      (rabbitmq--kv "Type" (or (alist-get 'type x) "-")
-                    (rabbitmq--exchange-type-face (alist-get 'type x)))
-      (rabbitmq--kv "Flags" (rabbitmq--flags x))
-      (rabbitmq--kv "Policy" (or (alist-get 'policy x) "-"))
-      (rabbitmq--kv "Rates"
+        (propertize (mabbit--exchange-display (cdr ident))
+                    'face 'mabbit-name)
+        (mabbit--label (format "   vhost %s" (car ident))))
+      (mabbit--kv "Type" (or (alist-get 'type x) "-")
+                    (mabbit--exchange-type-face (alist-get 'type x)))
+      (mabbit--kv "Flags" (mabbit--flags x))
+      (mabbit--kv "Policy" (or (alist-get 'policy x) "-"))
+      (mabbit--kv "Rates"
                     (format "in %s   out %s"
-                            (rabbitmq--rate (rabbitmq--get x 'message_stats
+                            (mabbit--rate (mabbit--get x 'message_stats
                                                            'publish_in_details 'rate))
-                            (rabbitmq--rate (rabbitmq--get x 'message_stats
+                            (mabbit--rate (mabbit--get x 'message_stats
                                                            'publish_out_details 'rate))))
-      (rabbitmq--kv "Arguments"
-                    (rabbitmq--format-args (alist-get 'arguments x)))
+      (mabbit--kv "Arguments"
+                    (mabbit--format-args (alist-get 'arguments x)))
       (insert "\n")
-      (rabbitmq--insert-bindings "Incoming bindings" (plist-get data :incoming))
-      (rabbitmq--insert-bindings "Outgoing bindings" (plist-get data :outgoing)))))
+      (mabbit--insert-bindings "Incoming bindings" (plist-get data :incoming))
+      (mabbit--insert-bindings "Outgoing bindings" (plist-get data :outgoing)))))
 
 ;;;###autoload
-(defun rabbitmq-exchange-view (ident &optional profile)
+(defun mabbit-exchange-view (ident &optional profile)
   "Show details of the exchange IDENT, a cons (VHOST . NAME), on PROFILE."
-  (let* ((profile (or profile rabbitmq--profile))
-         (buffer (rabbitmq--make-buffer
-                  (format "*rabbitmq-exchange: %s %s %s*"
+  (let* ((profile (or profile mabbit--profile))
+         (buffer (mabbit--make-buffer
+                  (format "*mabbit-exchange: %s %s %s*"
                           (car profile) (car ident)
-                          (rabbitmq--exchange-display (cdr ident)))
-                  'rabbitmq-exchange-mode profile
+                          (mabbit--exchange-display (cdr ident)))
+                  'mabbit-exchange-mode profile
                   (lambda ()
-                    (rabbitmq--redraw
-                     (lambda () (rabbitmq--fetch-exchange profile ident))
-                     (lambda (data) (rabbitmq--insert-exchange-view ident data)))))))
-    (with-current-buffer buffer (rabbitmq-refresh))
-    (rabbitmq--display buffer)))
+                    (mabbit--redraw
+                     (lambda () (mabbit--fetch-exchange profile ident))
+                     (lambda (data) (mabbit--insert-exchange-view ident data)))))))
+    (with-current-buffer buffer (mabbit-refresh))
+    (mabbit--display buffer)))
 
 ;;;; Peeking at messages
 
-(defun rabbitmq--pretty-json (string)
+(defun mabbit--pretty-json (string)
   "Return STRING pretty-printed if it is a JSON object or array, else nil."
   (when (string-match-p "\\`[ \t\n]*[{[]" string)
     (condition-case nil
@@ -245,93 +245,93 @@
           (string-trim-right (buffer-string)))
       (error nil))))
 
-(defun rabbitmq--insert-message (index msg)
+(defun mabbit--insert-message (index msg)
   "Insert message MSG, the INDEX-th one, as a section."
   (let* ((props (alist-get 'properties msg))
          (encoding (alist-get 'payload_encoding msg))
          (payload (or (alist-get 'payload msg) "")))
-    (magit-insert-section (rabbitmq-message index)
+    (magit-insert-section (mabbit-message index)
       (magit-insert-heading
-        (rabbitmq--icon 'message)
+        (mabbit--icon 'message)
         (propertize (format "#%d" (1+ index)) 'face 'magit-section-heading)
         "  "
-        (rabbitmq--label "exchange ")
-        (rabbitmq--exchange-display (or (alist-get 'exchange msg) ""))
-        (rabbitmq--label "  key ")
+        (mabbit--label "exchange ")
+        (mabbit--exchange-display (or (alist-get 'exchange msg) ""))
+        (mabbit--label "  key ")
         (or (alist-get 'routing_key msg) "")
-        (rabbitmq--label "  size ")
-        (rabbitmq--bytes (alist-get 'payload_bytes msg))
+        (mabbit--label "  size ")
+        (mabbit--bytes (alist-get 'payload_bytes msg))
         (if (alist-get 'redelivered msg)
-            (propertize "  redelivered" 'face 'rabbitmq-warn)
+            (propertize "  redelivered" 'face 'mabbit-warn)
           ""))
       (dolist (p props)
         (when (cdr p)
-          (rabbitmq--kv (symbol-name (car p))
+          (mabbit--kv (symbol-name (car p))
                         (if (consp (cdr p))
-                            (rabbitmq--format-args (cdr p))
+                            (mabbit--format-args (cdr p))
                           (cdr p)))))
       (insert "\n")
       (insert (if (equal encoding "base64")
-                  (concat (rabbitmq--label "(binary payload, base64)\n") payload)
-                (let ((pretty (rabbitmq--pretty-json payload)))
-                  (if pretty (rabbitmq--fontify-json pretty) payload)))
+                  (concat (mabbit--label "(binary payload, base64)\n") payload)
+                (let ((pretty (mabbit--pretty-json payload)))
+                  (if pretty (mabbit--fontify-json pretty) payload)))
               "\n\n"))))
 
-(defun rabbitmq--insert-messages (ident messages)
+(defun mabbit--insert-messages (ident messages)
   "Draw MESSAGES peeked from the queue IDENT."
-  (magit-insert-section (rabbitmq-queue ident)
+  (magit-insert-section (mabbit-queue ident)
     (magit-insert-heading
-      (rabbitmq--icon 'queue)
+      (mabbit--icon 'queue)
       (propertize "Messages in " 'face 'magit-section-heading)
-      (propertize (cdr ident) 'face 'rabbitmq-name)
-      (rabbitmq--label (format "   %d shown, not consumed" (length messages))))
+      (propertize (cdr ident) 'face 'mabbit-name)
+      (mabbit--label (format "   %d shown, not consumed" (length messages))))
     (if (null messages)
         (insert "  (queue is empty)\n")
       (let ((i 0))
         (dolist (m messages)
-          (rabbitmq--insert-message i m)
+          (mabbit--insert-message i m)
           (cl-incf i))))))
 
 ;;;###autoload
-(defun rabbitmq-queue-peek (&optional count)
+(defun mabbit-queue-peek (&optional count)
   "Show up to COUNT messages of the queue at point without consuming them.
-COUNT defaults to `rabbitmq-peek-count'; a numeric prefix overrides it.
+COUNT defaults to `mabbit-peek-count'; a numeric prefix overrides it.
 The management API requeues the messages, so they are flagged as
 redelivered afterwards."
   (interactive "P")
-  (let* ((ident (rabbitmq--require-thing 'rabbitmq-queue "queue"))
-         (profile rabbitmq--profile)
-         (n (if count (prefix-numeric-value count) rabbitmq-peek-count))
-         (buffer (rabbitmq--make-buffer
-                  (format "*rabbitmq-messages: %s %s %s*"
+  (let* ((ident (mabbit--require-thing 'mabbit-queue "queue"))
+         (profile mabbit--profile)
+         (n (if count (prefix-numeric-value count) mabbit-peek-count))
+         (buffer (mabbit--make-buffer
+                  (format "*mabbit-messages: %s %s %s*"
                           (car profile) (car ident) (cdr ident))
-                  'rabbitmq-messages-mode profile
+                  'mabbit-messages-mode profile
                   (lambda ()
-                    (rabbitmq--redraw
-                     (lambda () (rabbitmq-api-peek profile (car ident)
+                    (mabbit--redraw
+                     (lambda () (mabbit-api-peek profile (car ident)
                                                    (cdr ident) n))
-                     (lambda (msgs) (rabbitmq--insert-messages ident msgs)))))))
-    (with-current-buffer buffer (rabbitmq-refresh))
-    (rabbitmq--display buffer)))
+                     (lambda (msgs) (mabbit--insert-messages ident msgs)))))))
+    (with-current-buffer buffer (mabbit-refresh))
+    (mabbit--display buffer)))
 
 ;;;; Publishing
 
-(defconst rabbitmq--compose-separator "--- message body below ---"
+(defconst mabbit--compose-separator "--- message body below ---"
   "Line separating headers from the payload in the compose buffer.")
 
-(defvar-local rabbitmq--compose-profile nil)
-(defvar-local rabbitmq--compose-vhost nil)
+(defvar-local mabbit--compose-profile nil)
+(defvar-local mabbit--compose-vhost nil)
 
-(defvar-keymap rabbitmq-compose-mode-map
-  "C-c C-c" #'rabbitmq-compose-send
-  "C-c C-k" #'rabbitmq-compose-cancel)
+(defvar-keymap mabbit-compose-mode-map
+  "C-c C-c" #'mabbit-compose-send
+  "C-c C-k" #'mabbit-compose-cancel)
 
-(define-derived-mode rabbitmq-compose-mode text-mode "RabbitMQ:Compose"
+(define-derived-mode mabbit-compose-mode text-mode "RabbitMQ:Compose"
   "Major mode for composing a message to publish.
 
-\\{rabbitmq-compose-mode-map}")
+\\{mabbit-compose-mode-map}")
 
-(defconst rabbitmq--compose-property-fields
+(defconst mabbit--compose-property-fields
   '(("content-type" . content_type) ("content-encoding" . content_encoding)
     ("delivery-mode" . delivery_mode) ("priority" . priority)
     ("correlation-id" . correlation_id) ("message-id" . message_id)
@@ -339,13 +339,13 @@ redelivered afterwards."
     ("app-id" . app_id))
   "Compose header names and the AMQP property each one sets.")
 
-(defun rabbitmq--compose-parse (text)
+(defun mabbit--compose-parse (text)
   "Parse compose buffer TEXT into a plist.
 Keys: :exchange, :routing-key, :properties (alist) and :payload."
-  (unless (string-match (concat "^" (regexp-quote rabbitmq--compose-separator)
+  (unless (string-match (concat "^" (regexp-quote mabbit--compose-separator)
                                 "\n?")
                         text)
-    (user-error "Separator line `%s' is missing" rabbitmq--compose-separator))
+    (user-error "Separator line `%s' is missing" mabbit--compose-separator))
   (let ((head (substring text 0 (match-beginning 0)))
         (body (string-remove-suffix "\n" (substring text (match-end 0))))
         exchange key props headers)
@@ -359,8 +359,8 @@ Keys: :exchange, :routing-key, :properties (alist) and :payload."
              ((equal name "routing-key") (setq key value))
              ((string-prefix-p "header-" name)
               (push (cons (intern (substring name 7)) value) headers))
-             ((assoc name rabbitmq--compose-property-fields)
-              (let ((prop (cdr (assoc name rabbitmq--compose-property-fields))))
+             ((assoc name mabbit--compose-property-fields)
+              (let ((prop (cdr (assoc name mabbit--compose-property-fields))))
                 (push (cons prop (if (memq prop '(delivery_mode priority))
                                      (string-to-number value)
                                    value))
@@ -371,197 +371,197 @@ Keys: :exchange, :routing-key, :properties (alist) and :payload."
           :properties (nreverse props) :payload body)))
 
 ;;;###autoload
-(defun rabbitmq-publish ()
+(defun mabbit-publish ()
   "Compose and publish a message to the queue or exchange at point.
 On a queue the message goes through the default exchange with the
-queue name as routing key.  Finish with \\<rabbitmq-compose-mode-map>\
-\\[rabbitmq-compose-send], abort with \\[rabbitmq-compose-cancel]."
+queue name as routing key.  Finish with \\<mabbit-compose-mode-map>\
+\\[mabbit-compose-send], abort with \\[mabbit-compose-cancel]."
   (interactive)
-  (let* ((thing (or (rabbitmq--thing-at-point)
+  (let* ((thing (or (mabbit--thing-at-point)
                     (user-error "Put point on a queue or exchange")))
          (value (cdr thing))
-         (profile rabbitmq--profile)
+         (profile mabbit--profile)
          (vhost (and (consp value) (stringp (car value)) (car value)))
          exchange key)
     (pcase (car thing)
-      ('rabbitmq-queue (setq exchange "" key (cdr value)))
-      ('rabbitmq-exchange (setq exchange (cdr value) key ""))
+      ('mabbit-queue (setq exchange "" key (cdr value)))
+      ('mabbit-exchange (setq exchange (cdr value) key ""))
       (_ (user-error "Put point on a queue or exchange")))
     (let ((buffer (get-buffer-create
-                   (format "*rabbitmq-publish: %s %s*" (car profile) vhost))))
+                   (format "*mabbit-publish: %s %s*" (car profile) vhost))))
       (with-current-buffer buffer
         (erase-buffer)
-        (rabbitmq-compose-mode)
-        (setq rabbitmq--compose-profile profile
-              rabbitmq--compose-vhost vhost)
+        (mabbit-compose-mode)
+        (setq mabbit--compose-profile profile
+              mabbit--compose-vhost vhost)
         (insert "Exchange: " exchange "\n"
                 "Routing-Key: " key "\n"
                 "Content-Type: application/json\n"
                 "Delivery-Mode: 2\n"
-                rabbitmq--compose-separator "\n")
+                mabbit--compose-separator "\n")
         (setq header-line-format
               (format " Publish to vhost %s   C-c C-c send   C-c C-k cancel"
                       vhost)))
       (pop-to-buffer buffer)
       (goto-char (point-max)))))
 
-(defun rabbitmq-compose-send ()
+(defun mabbit-compose-send ()
   "Publish the message in the compose buffer."
   (interactive)
-  (let* ((msg (rabbitmq--compose-parse (buffer-string)))
+  (let* ((msg (mabbit--compose-parse (buffer-string)))
          (exchange (plist-get msg :exchange))
          (routed (condition-case err
-                     (rabbitmq-api-publish
-                      rabbitmq--compose-profile rabbitmq--compose-vhost
+                     (mabbit-api-publish
+                      mabbit--compose-profile mabbit--compose-vhost
                       exchange (plist-get msg :routing-key)
                       (plist-get msg :payload) (plist-get msg :properties))
-                   (rabbitmq-api-error
+                   (mabbit-api-error
                     (user-error "Publish failed: %s" (cadr err))))))
     (if routed
         (message "Published to %s and routed to at least one queue"
-                 (rabbitmq--exchange-display exchange))
+                 (mabbit--exchange-display exchange))
       (message "Published, but NOT routed to any queue: no matching binding"))
     (quit-window t)))
 
-(defun rabbitmq-compose-cancel ()
+(defun mabbit-compose-cancel ()
   "Discard the compose buffer."
   (interactive)
   (quit-window t))
 
 ;;;; Visiting
 
-(defun rabbitmq--visit-binding (ident)
+(defun mabbit--visit-binding (ident)
   "Open the other end of the binding IDENT.
 IDENT is (VHOST SOURCE DEST-TYPE DEST PROPERTIES-KEY)."
   (pcase-let ((`(,vhost ,source ,dest-type ,dest ,_) ident))
-    (if (and (eq (oref magit-root-section type) 'rabbitmq-exchange)
+    (if (and (eq (oref magit-root-section type) 'mabbit-exchange)
              (equal (oref magit-root-section value) (cons vhost source)))
         (if (eq dest-type 'queue)
-            (rabbitmq-queue-view (cons vhost dest))
-          (rabbitmq-exchange-view (cons vhost dest)))
-      (rabbitmq-exchange-view (cons vhost source)))))
+            (mabbit-queue-view (cons vhost dest))
+          (mabbit-exchange-view (cons vhost dest)))
+      (mabbit-exchange-view (cons vhost source)))))
 
-(defun rabbitmq-visit ()
+(defun mabbit-visit ()
   "Visit the object at point, or toggle the section if there is none."
   (interactive)
-  (pcase (rabbitmq--thing-at-point)
-    (`(rabbitmq-queue . ,ident) (rabbitmq-queue-view ident))
-    (`(rabbitmq-exchange . ,ident) (rabbitmq-exchange-view ident))
-    (`(rabbitmq-binding . ,ident) (rabbitmq--visit-binding ident))
+  (pcase (mabbit--thing-at-point)
+    (`(mabbit-queue . ,ident) (mabbit-queue-view ident))
+    (`(mabbit-exchange . ,ident) (mabbit-exchange-view ident))
+    (`(mabbit-binding . ,ident) (mabbit--visit-binding ident))
     (_ (when-let ((s (magit-current-section)))
          (magit-section-toggle s)))))
 
 ;;;; Destructive commands
 
-(defun rabbitmq--queue-depth-text (profile ident)
+(defun mabbit--queue-depth-text (profile ident)
   "Return \"N messages\" for queue IDENT on PROFILE, or nil if unknown."
   (condition-case nil
-      (let ((n (alist-get 'messages (rabbitmq-api-queue profile (car ident)
+      (let ((n (alist-get 'messages (mabbit-api-queue profile (car ident)
                                                         (cdr ident)))))
         (and n (format "%s messages" n)))
-    (rabbitmq-api-error nil)))
+    (mabbit-api-error nil)))
 
-(defun rabbitmq--after-change ()
+(defun mabbit--after-change ()
   "Refresh after a mutation, leaving a detail buffer whose object is gone."
-  (rabbitmq-refresh))
+  (mabbit-refresh))
 
 ;;;###autoload
-(defun rabbitmq-purge ()
+(defun mabbit-purge ()
   "Remove all ready messages from the queue at point."
   (interactive)
-  (let* ((ident (rabbitmq--require-thing 'rabbitmq-queue "queue"))
-         (profile rabbitmq--profile))
-    (when (rabbitmq--confirm "Purge" "queue" (cdr ident)
-                             (rabbitmq--queue-depth-text profile ident))
-      (rabbitmq-api-purge-queue profile (car ident) (cdr ident))
+  (let* ((ident (mabbit--require-thing 'mabbit-queue "queue"))
+         (profile mabbit--profile))
+    (when (mabbit--confirm "Purge" "queue" (cdr ident)
+                             (mabbit--queue-depth-text profile ident))
+      (mabbit-api-purge-queue profile (car ident) (cdr ident))
       (message "Purged queue %s" (cdr ident))
-      (rabbitmq--after-change))))
+      (mabbit--after-change))))
 
-(defun rabbitmq--delete-queue (profile ident)
+(defun mabbit--delete-queue (profile ident)
   "Delete queue IDENT on PROFILE after confirmation."
-  (when (rabbitmq--confirm "Delete" "queue" (cdr ident)
-                           (rabbitmq--queue-depth-text profile ident))
-    (rabbitmq-api-delete-queue profile (car ident) (cdr ident))
+  (when (mabbit--confirm "Delete" "queue" (cdr ident)
+                           (mabbit--queue-depth-text profile ident))
+    (mabbit-api-delete-queue profile (car ident) (cdr ident))
     (message "Deleted queue %s" (cdr ident))
-    (if (derived-mode-p 'rabbitmq-queue-mode 'rabbitmq-messages-mode)
+    (if (derived-mode-p 'mabbit-queue-mode 'mabbit-messages-mode)
         (quit-window t)
-      (rabbitmq--after-change))))
+      (mabbit--after-change))))
 
-(defun rabbitmq--delete-exchange (profile ident)
+(defun mabbit--delete-exchange (profile ident)
   "Delete exchange IDENT on PROFILE after confirmation."
   (let ((name (cdr ident)))
     (when (or (string-empty-p name) (string-prefix-p "amq." name))
       (user-error "Built-in exchange %s cannot be deleted"
-                  (rabbitmq--exchange-display name)))
-    (when (rabbitmq--confirm "Delete" "exchange" name)
-      (rabbitmq-api-delete-exchange profile (car ident) name)
+                  (mabbit--exchange-display name)))
+    (when (mabbit--confirm "Delete" "exchange" name)
+      (mabbit-api-delete-exchange profile (car ident) name)
       (message "Deleted exchange %s" name)
-      (if (derived-mode-p 'rabbitmq-exchange-mode)
+      (if (derived-mode-p 'mabbit-exchange-mode)
           (quit-window t)
-        (rabbitmq--after-change)))))
+        (mabbit--after-change)))))
 
-(defun rabbitmq--delete-binding (profile ident)
+(defun mabbit--delete-binding (profile ident)
   "Remove binding IDENT on PROFILE after confirmation."
   (pcase-let ((`(,vhost ,source ,dest-type ,dest ,props-key) ident))
-    (when (rabbitmq--confirm "Remove" "binding"
+    (when (mabbit--confirm "Remove" "binding"
                              (format "%s → %s" source dest))
-      (rabbitmq-api-unbind profile vhost source dest-type dest props-key)
+      (mabbit-api-unbind profile vhost source dest-type dest props-key)
       (message "Removed binding %s → %s" source dest)
-      (rabbitmq--after-change))))
+      (mabbit--after-change))))
 
-(defun rabbitmq--close-connection (profile name)
+(defun mabbit--close-connection (profile name)
   "Forcefully close connection NAME on PROFILE after confirmation."
-  (when (rabbitmq--confirm "Close" "connection" name)
-    (rabbitmq-api-close-connection profile name)
+  (when (mabbit--confirm "Close" "connection" name)
+    (mabbit-api-close-connection profile name)
     (message "Closed connection %s" name)
-    (rabbitmq--after-change)))
+    (mabbit--after-change)))
 
 ;;;###autoload
-(defun rabbitmq-delete ()
+(defun mabbit-delete ()
   "Delete the object at point.
 Works on queues, exchanges, bindings, policies and users; on a
 connection it closes it, and on a permission it revokes it."
   (interactive)
-  (let ((thing (or (rabbitmq--thing-at-point)
+  (let ((thing (or (mabbit--thing-at-point)
                    (user-error "Nothing deletable at point")))
-        (profile rabbitmq--profile))
+        (profile mabbit--profile))
     (condition-case err
         (pcase (car thing)
-          ('rabbitmq-queue (rabbitmq--delete-queue profile (cdr thing)))
-          ('rabbitmq-exchange (rabbitmq--delete-exchange profile (cdr thing)))
-          ('rabbitmq-binding (rabbitmq--delete-binding profile (cdr thing)))
-          ('rabbitmq-connection (rabbitmq--close-connection profile (cdr thing)))
-          ('rabbitmq-policy (rabbitmq--delete-policy profile (cdr thing)))
-          ('rabbitmq-user (rabbitmq--delete-user profile (cdr thing)))
-          ('rabbitmq-permission (rabbitmq--revoke-permissions profile (cdr thing)))
+          ('mabbit-queue (mabbit--delete-queue profile (cdr thing)))
+          ('mabbit-exchange (mabbit--delete-exchange profile (cdr thing)))
+          ('mabbit-binding (mabbit--delete-binding profile (cdr thing)))
+          ('mabbit-connection (mabbit--close-connection profile (cdr thing)))
+          ('mabbit-policy (mabbit--delete-policy profile (cdr thing)))
+          ('mabbit-user (mabbit--delete-user profile (cdr thing)))
+          ('mabbit-permission (mabbit--revoke-permissions profile (cdr thing)))
           (_ (user-error "Shovels and federation links are managed elsewhere")))
-      (rabbitmq-api-error (user-error "Failed: %s" (cadr err))))))
+      (mabbit-api-error (user-error "Failed: %s" (cadr err))))))
 
 ;;;; Creating
 
-(defun rabbitmq--current-vhost ()
+(defun mabbit--current-vhost ()
   "Return a sensible default vhost for the command at point."
-  (let ((v (cdr (rabbitmq--thing-at-point))))
+  (let ((v (cdr (mabbit--thing-at-point))))
     (cond ((and (consp v) (stringp (car v))) (car v))
-          ((bound-and-true-p rabbitmq--vhost-filter) rabbitmq--vhost-filter)
+          ((bound-and-true-p mabbit--vhost-filter) mabbit--vhost-filter)
           (t "/"))))
 
-(defun rabbitmq--names (profile vhost kind)
+(defun mabbit--names (profile vhost kind)
   "Return names of KIND (`queues' or `exchanges') in VHOST on PROFILE."
   (delq nil
         (mapcar (lambda (o)
                   (let ((n (alist-get 'name o)))
                     (and (stringp n) (not (string-empty-p n)) n)))
                 (if (eq kind 'queues)
-                    (rabbitmq-api-queues profile vhost)
-                  (rabbitmq-api-exchanges profile vhost)))))
+                    (mabbit-api-queues profile vhost)
+                  (mabbit-api-exchanges profile vhost)))))
 
 ;;;###autoload
-(defun rabbitmq-create-queue ()
+(defun mabbit-create-queue ()
   "Declare a new queue."
   (interactive)
-  (let* ((profile rabbitmq--profile)
-         (vhost (read-string "Vhost: " (rabbitmq--current-vhost)))
+  (let* ((profile mabbit--profile)
+         (vhost (read-string "Vhost: " (mabbit--current-vhost)))
          (name (read-string "Queue name: "))
          (type (completing-read "Queue type: "
                                 '("classic" "quorum" "stream") nil t nil nil
@@ -570,17 +570,17 @@ connection it closes it, and on a permission it revokes it."
                       (y-or-n-p "Durable? "))))
     (when (string-empty-p name) (user-error "A queue needs a name"))
     (condition-case err
-        (progn (rabbitmq-api-create-queue profile vhost name type durable)
+        (progn (mabbit-api-create-queue profile vhost name type durable)
                (message "Created %s queue %s" type name)
-               (rabbitmq-refresh))
-      (rabbitmq-api-error (user-error "Failed: %s" (cadr err))))))
+               (mabbit-refresh))
+      (mabbit-api-error (user-error "Failed: %s" (cadr err))))))
 
 ;;;###autoload
-(defun rabbitmq-create-exchange ()
+(defun mabbit-create-exchange ()
   "Declare a new exchange."
   (interactive)
-  (let* ((profile rabbitmq--profile)
-         (vhost (read-string "Vhost: " (rabbitmq--current-vhost)))
+  (let* ((profile mabbit--profile)
+         (vhost (read-string "Vhost: " (mabbit--current-vhost)))
          (name (read-string "Exchange name: "))
          (type (completing-read "Exchange type: "
                                 '("direct" "topic" "fanout" "headers")
@@ -588,19 +588,19 @@ connection it closes it, and on a permission it revokes it."
          (durable (y-or-n-p "Durable? ")))
     (when (string-empty-p name) (user-error "An exchange needs a name"))
     (condition-case err
-        (progn (rabbitmq-api-create-exchange profile vhost name type durable)
+        (progn (mabbit-api-create-exchange profile vhost name type durable)
                (message "Created %s exchange %s" type name)
-               (rabbitmq-refresh))
-      (rabbitmq-api-error (user-error "Failed: %s" (cadr err))))))
+               (mabbit-refresh))
+      (mabbit-api-error (user-error "Failed: %s" (cadr err))))))
 
 ;;;###autoload
-(defun rabbitmq-create-binding ()
+(defun mabbit-create-binding ()
   "Bind an exchange to a queue.
 With point on a queue, ask for the source exchange; with point on an
 exchange, ask for the destination queue."
   (interactive)
-  (let* ((profile rabbitmq--profile)
-         (thing (or (rabbitmq--thing-at-point)
+  (let* ((profile mabbit--profile)
+         (thing (or (mabbit--thing-at-point)
                     (user-error "Put point on a queue or exchange")))
          (value (cdr thing))
          (vhost (car-safe value))
@@ -608,23 +608,23 @@ exchange, ask for the destination queue."
     (condition-case err
         (progn
           (pcase (car thing)
-            ('rabbitmq-queue
+            ('mabbit-queue
              (setq dest (cdr value)
                    source (completing-read "Bind from exchange: "
-                                           (rabbitmq--names profile vhost
+                                           (mabbit--names profile vhost
                                                             'exchanges)
                                            nil t)))
-            ('rabbitmq-exchange
+            ('mabbit-exchange
              (setq source (cdr value)
                    dest (completing-read "Bind to queue: "
-                                         (rabbitmq--names profile vhost 'queues)
+                                         (mabbit--names profile vhost 'queues)
                                          nil t)))
             (_ (user-error "Put point on a queue or exchange")))
           (let ((key (read-string "Routing key: ")))
-            (rabbitmq-api-bind profile vhost source 'queue dest key)
+            (mabbit-api-bind profile vhost source 'queue dest key)
             (message "Bound %s → %s with key `%s'" source dest key)
-            (rabbitmq-refresh)))
-      (rabbitmq-api-error (user-error "Failed: %s" (cadr err))))))
+            (mabbit-refresh)))
+      (mabbit-api-error (user-error "Failed: %s" (cadr err))))))
 
 (provide 'mabbit-views)
 ;;; mabbit-views.el ends here
