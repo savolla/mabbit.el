@@ -119,7 +119,7 @@ For each profile, =:password= may be:
 | omitted    | Looked up through =auth-source= by host, port and =:user= |
 
 When omitted and nothing is found, you are prompted once; the answer is cached
-for the session. =M-x rabbitmq-api-forget-passwords= clears the cache.
+for the session. =M-x mabbit-api-forget-passwords= clears the cache.
 
 A =~/.authinfo.gpg= entry:
 
@@ -150,11 +150,11 @@ Press =v= in any mabbit.el buffer for the view menu.
 
 | View     | Command              | Shows                                                                                    |
 |----------+----------------------+------------------------------------------------------------------------------------------|
-| Status   | =rabbitmq=           | Overview with publish/depth sparklines, nodes and alarms, queues, exchanges, connections |
+| Status   | =mabbit=             | Overview with publish/depth sparklines, nodes and alarms, queues, exchanges, connections |
 | Queue    | =RET= on a queue     | State, depth history, bindings, consumers                                                |
 | Exchange | =RET= on an exchange | Incoming and outgoing bindings                                                           |
-| Policies | =rabbitmq-policies=  | Every policy with pattern, priority and JSON definition                                  |
-| Users    | =rabbitmq-users=     | Users, tags, per-vhost permissions; flags =guest= and passwordless users                 |
+| Policies | =mabbit-policies=    | Every policy with pattern, priority and JSON definition                                  |
+| Users    | =mabbit-users=       | Users, tags, per-vhost permissions; flags =guest= and passwordless users                 |
 | Links    | =mabbit-links=       | Shovels and federation links with state and last error                                   |
 
 URIs in the links view have embedded passwords hidden (=amqp://u:***@host=).
@@ -249,7 +249,7 @@ Options:
 - =mabbit-evil-bindings=: the key table. Edit it and run
   =M-x mabbit-evil-setup=, or bind over it:
   #+begin_src elisp
-  (evil-define-key 'motion mabbit-mode-map (kbd "gx") #'rabbitmq-delete)
+  (evil-define-key 'motion mabbit-mode-map (kbd "gx") #'mabbit-delete)
   #+end_src
 
 Keys these buffers override (and only these buffers): =e=, =?=, =c=, =x=,
@@ -267,38 +267,38 @@ theme, light or dark.
   nerd-icons in a graphical frame when installed (run
   =M-x nerd-icons-install-fonts= once), Unicode symbols otherwise. Other
   values: =nerd-icons=, =unicode=, =nil=.
-- *Counts* turn amber at =rabbitmq-count-high= (1000) and red at
-  =rabbitmq-count-critical= (100000); zeros are dimmed.
+- *Counts* turn amber at =mabbit-count-high= (1000) and red at
+  =mabbit-count-critical= (100000); zeros are dimmed.
 - *Backlog bars* are scaled to the busiest queue shown; a node's memory bar goes
-  amber at 70% and red at 90%. Disable with =rabbitmq-show-bars=.
+  amber at 70% and red at 90%. Disable with =mabbit-show-bars=.
 - *Sparklines* draw zero as a dim baseline.
 - *Permissions* read as colours: =all= green, =none= dim, anything else shown as
   its regexp.
 - *Header line* shows broker, URL, active vhost or name filter, last refresh
   time and auto-refresh state.
 
-Customize faces with =M-x customize-group RET rabbitmq=. Useful ones:
-=rabbitmq-header=, =rabbitmq-type-quorum=, =rabbitmq-type-stream=,
-=rabbitmq-xtype-topic= (and =-direct=, =-fanout=, =-headers=),
-=rabbitmq-count-high=, =rabbitmq-count-critical=, =rabbitmq-spark=,
-=rabbitmq-bar-empty=. =rabbitmq-icon-faces= recolours each icon.
+Customize faces with =M-x customize-group RET mabbit=. Useful ones:
+=mabbit-header=, =mabbit-type-quorum=, =mabbit-type-stream=,
+=mabbit-xtype-topic= (and =-direct=, =-fanout=, =-headers=),
+=mabbit-count-high=, =mabbit-count-critical=, =mabbit-spark=,
+=mabbit-bar-empty=. =mabbit-icon-faces= recolours each icon.
 
 * Customization reference
 
-| Variable                                         | Purpose                                               |
-|--------------------------------------------------+-------------------------------------------------------|
-| =rabbitmq-profiles=                              | Broker profiles (=:url :user :password=)              |
-| =rabbitmq-api-timeout=                           | HTTP timeout in seconds                               |
-| =rabbitmq-refresh-interval=                      | Seconds between auto refreshes                        |
-| =rabbitmq-peek-count=                            | Default number of messages to peek                    |
-| =rabbitmq-confirm-destructive=                   | =name=, =yes= or nil                                  |
-| =rabbitmq-hide-system-exchanges=                 | Collapse default and =amq.*= exchanges into one group |
-| =rabbitmq-icons=                                 | =auto=, =nerd-icons=, =unicode=, nil                  |
-| =rabbitmq-icon-faces=                            | Colour per icon                                       |
-| =rabbitmq-count-high=, =rabbitmq-count-critical= | Count thresholds                                      |
-| =rabbitmq-show-bars=                             | Backlog and memory bars                               |
-| =mabbit-evil-initial-state=                      | Evil state in rabbitmq buffers                        |
-| =mabbit-evil-auto-setup=                         | Load the evil integration automatically               |
+| Variable                                     | Purpose                                               |
+|----------------------------------------------+-------------------------------------------------------|
+| =mabbit-profiles=                            | Broker profiles (=:url :user :password=)              |
+| =mabbit-api-timeout=                         | HTTP timeout in seconds                               |
+| =mabbit-refresh-interval=                    | Seconds between auto refreshes                        |
+| =mabbit-peek-count=                          | Default number of messages to peek                    |
+| =mabbit-confirm-destructive=                 | =name=, =yes= or nil                                  |
+| =mabbit-hide-system-exchanges=               | Collapse default and =amq.*= exchanges into one group |
+| =mabbit-icons=                               | =auto=, =nerd-icons=, =unicode=, nil                  |
+| =mabbit-icon-faces=                          | Colour per icon                                       |
+| =mabbit-count-high=, =mabbit-count-critical= | Count thresholds                                      |
+| =mabbit-show-bars=                           | Backlog and memory bars                               |
+| =mabbit-evil-initial-state=                  | Evil state in mabbit buffers                          |
+| =mabbit-evil-auto-setup=                     | Load the evil integration automatically               |
 
 * Things worth knowing
 
@@ -314,7 +314,7 @@ Customize faces with =M-x customize-group RET rabbitmq=. Useful ones:
 - Queues with messages but *no consumers* are highlighted; memory and disk
   alarms show beside the node.
 - Destructive commands ask you to type the object's name
-  (=rabbitmq-confirm-destructive=). Built-in exchanges (=amq.*=, default)
+  (=mabbit-confirm-destructive=). Built-in exchanges (=amq.*=, default)
   cannot be deleted from here.
 - The status buffer fetches all queues and connections on each refresh. On
   brokers with tens of thousands of queues, restrict to a vhost (=V=) and use
@@ -337,7 +337,7 @@ Byte-compile with warnings as errors before sending a patch:
 
 #+begin_src sh
 emacs -Q --batch -L . --eval '(setq byte-compile-error-on-warn t)' \
-      -f batch-byte-compile rabbitmq*.el
+      -f batch-byte-compile mabbit*.el
 #+end_src
 
 ** Layout

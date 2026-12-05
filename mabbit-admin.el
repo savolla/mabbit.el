@@ -1,4 +1,4 @@
-;;; mabbit-admin.el --- Policies, users and permissions for rabbitmq.el  -*- lexical-binding: t; -*-
+;;; mabbit-admin.el --- Policies, users and permissions for mabbit.el  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026
 
@@ -7,7 +7,7 @@
 ;; Keywords: tools comm
 ;; SPDX-License-Identifier: GPL-3.0-or-later
 
-;; This file is part of rabbitmq.el.
+;; This file is part of mabbit.el.
 
 ;;; Commentary:
 
@@ -24,40 +24,40 @@
 (require 'mabbit-ui)
 (require 'mabbit-views)
 
-(define-derived-mode rabbitmq-policies-mode rabbitmq-mode "RabbitMQ:Policies"
+(define-derived-mode mabbit-policies-mode mabbit-mode "RabbitMQ:Policies"
   "Major mode for the policies buffer.")
 
-(define-derived-mode rabbitmq-users-mode rabbitmq-mode "RabbitMQ:Users"
+(define-derived-mode mabbit-users-mode mabbit-mode "RabbitMQ:Users"
   "Major mode for the users and permissions buffer.")
 
-(defconst rabbitmq--policy-targets
+(defconst mabbit--policy-targets
   '("queues" "classic_queues" "quorum_queues" "streams" "exchanges" "all")
   "Values accepted for a policy's `apply-to'.")
 
-(defun rabbitmq--vhost-names (profile)
+(defun mabbit--vhost-names (profile)
   "Return the names of the vhosts on PROFILE."
-  (mapcar (lambda (v) (alist-get 'name v)) (rabbitmq-api-vhosts profile)))
+  (mapcar (lambda (v) (alist-get 'name v)) (mabbit-api-vhosts profile)))
 
-(defun rabbitmq--read-vhost (profile &optional default)
+(defun mabbit--read-vhost (profile &optional default)
   "Read a vhost of PROFILE, offering completion; DEFAULT is preselected."
-  (let ((names (rabbitmq--vhost-names profile)))
+  (let ((names (mabbit--vhost-names profile)))
     (completing-read (format-prompt "Vhost" default) names nil t nil nil
                      (or default (car names)))))
 
-(defun rabbitmq--view-buffer (kind profile mode refresh)
+(defun mabbit--view-buffer (kind profile mode refresh)
   "Return the buffer showing KIND (a string) for PROFILE in MODE.
 REFRESH redraws it."
-  (rabbitmq--make-buffer (format "*rabbitmq-%s: %s*" kind (car profile))
+  (mabbit--make-buffer (format "*mabbit-%s: %s*" kind (car profile))
                          mode profile refresh))
 
-(defun rabbitmq--open-view (buffer)
+(defun mabbit--open-view (buffer)
   "Refresh BUFFER, then show it."
-  (with-current-buffer buffer (rabbitmq-refresh))
-  (rabbitmq--display buffer))
+  (with-current-buffer buffer (mabbit-refresh))
+  (mabbit--display buffer))
 
 ;;;; Policies
 
-(defun rabbitmq--parse-definition (text)
+(defun mabbit--parse-definition (text)
   "Parse the policy definition TEXT, a JSON object, losslessly.
 Signal a `user-error' when TEXT is not valid JSON or not an object."
   (unless (string-match-p "\\`[ \t\n]*{" text)
@@ -67,7 +67,7 @@ Signal a `user-error' when TEXT is not valid JSON or not an object."
                          :null-object :null :false-object :false)
     (error (user-error "Invalid JSON: %s" (error-message-string err)))))
 
-(defun rabbitmq--policy-sort (a b)
+(defun mabbit--policy-sort (a b)
   "Order policies A and B by vhost, then priority (high first), then name."
   (let ((va (alist-get 'vhost a)) (vb (alist-get 'vhost b))
         (pa (or (alist-get 'priority a) 0)) (pb (or (alist-get 'priority b) 0)))
@@ -75,66 +75,66 @@ Signal a `user-error' when TEXT is not valid JSON or not an object."
           ((/= pa pb) (> pa pb))
           (t (string< (alist-get 'name a) (alist-get 'name b))))))
 
-(defun rabbitmq--insert-policy (p)
+(defun mabbit--insert-policy (p)
   "Insert policy P as a section."
   (let ((def (alist-get 'definition p)))
-    (magit-insert-section (rabbitmq-policy (cons (alist-get 'vhost p)
+    (magit-insert-section (mabbit-policy (cons (alist-get 'vhost p)
                                                  (alist-get 'name p)))
       (magit-insert-heading
-        "  " (rabbitmq--icon 'policy)
-        (propertize (rabbitmq--pad (alist-get 'name p) 28) 'face 'rabbitmq-name)
-        " " (rabbitmq--pad (alist-get 'apply-to p) 14)
-        " " (rabbitmq--label "prio ")
-        (rabbitmq--pad (format "%s" (or (alist-get 'priority p) 0)) 4)
-        " " (rabbitmq--label (rabbitmq--pad (alist-get 'vhost p) 12))
-        " " (rabbitmq--label "pattern ")
+        "  " (mabbit--icon 'policy)
+        (propertize (mabbit--pad (alist-get 'name p) 28) 'face 'mabbit-name)
+        " " (mabbit--pad (alist-get 'apply-to p) 14)
+        " " (mabbit--label "prio ")
+        (mabbit--pad (format "%s" (or (alist-get 'priority p) 0)) 4)
+        " " (mabbit--label (mabbit--pad (alist-get 'vhost p) 12))
+        " " (mabbit--label "pattern ")
         (propertize (alist-get 'pattern p) 'face 'font-lock-string-face))
       (dolist (line (split-string
-                     (rabbitmq--fontify-json
-                      (or (rabbitmq--pretty-json (json-serialize (or def '())))
+                     (mabbit--fontify-json
+                      (or (mabbit--pretty-json (json-serialize (or def '())))
                           "{}"))
                      "\n"))
         (insert "      " line "\n")))))
 
-(defun rabbitmq--insert-policies (policies)
+(defun mabbit--insert-policies (policies)
   "Draw POLICIES."
-  (magit-insert-section (rabbitmq-policies)
-    (magit-insert-heading (rabbitmq--heading "Policies" (length policies) 'policy))
+  (magit-insert-section (mabbit-policies)
+    (magit-insert-heading (mabbit--heading "Policies" (length policies) 'policy))
     (if (null policies)
-        (insert (rabbitmq--label "  (none; c p creates one)\n"))
-      (dolist (p (sort (copy-sequence policies) #'rabbitmq--policy-sort))
-        (rabbitmq--insert-policy p)))
+        (insert (mabbit--label "  (none; c p creates one)\n"))
+      (dolist (p (sort (copy-sequence policies) #'mabbit--policy-sort))
+        (mabbit--insert-policy p)))
     (insert "\n")))
 
 ;;;###autoload
-(defun rabbitmq-policies (&optional profile)
+(defun mabbit-policies (&optional profile)
   "Show the policies of PROFILE, or of the current buffer's broker."
   (interactive)
-  (let* ((profile (or profile rabbitmq--profile (rabbitmq--read-profile)))
-         (buffer (rabbitmq--view-buffer
-                  "policies" profile 'rabbitmq-policies-mode
+  (let* ((profile (or profile mabbit--profile (mabbit--read-profile)))
+         (buffer (mabbit--view-buffer
+                  "policies" profile 'mabbit-policies-mode
                   (lambda ()
-                    (rabbitmq--redraw
-                     (lambda () (rabbitmq-api-policies profile))
-                     #'rabbitmq--insert-policies)))))
-    (rabbitmq--open-view buffer)))
+                    (mabbit--redraw
+                     (lambda () (mabbit-api-policies profile))
+                     #'mabbit--insert-policies)))))
+    (mabbit--open-view buffer)))
 
-(defun rabbitmq--find-policy (profile vhost name)
+(defun mabbit--find-policy (profile vhost name)
   "Return the policy NAME of VHOST on PROFILE, or nil."
-  (cl-find name (rabbitmq-api-policies profile vhost)
+  (cl-find name (mabbit-api-policies profile vhost)
            :key (lambda (p) (alist-get 'name p)) :test #'equal))
 
-(defun rabbitmq--policy-prompt (profile vhost name existing)
+(defun mabbit--policy-prompt (profile vhost name existing)
   "Ask for the settings of policy NAME in VHOST on PROFILE and save them.
 EXISTING is the current policy alist when editing, else nil."
   (let* ((pattern (read-string "Pattern (regexp matching names): "
                                (alist-get 'pattern existing)))
-         (target (completing-read "Apply to: " rabbitmq--policy-targets nil t
+         (target (completing-read "Apply to: " mabbit--policy-targets nil t
                                   nil nil
                                   (or (alist-get 'apply-to existing) "queues")))
          (priority (read-number "Priority: "
                                 (or (alist-get 'priority existing) 0)))
-         (definition (rabbitmq--parse-definition
+         (definition (mabbit--parse-definition
                       (read-string
                        "Definition (JSON): "
                        (if existing
@@ -142,238 +142,238 @@ EXISTING is the current policy alist when editing, else nil."
                          "{}")))))
     (when (string-empty-p pattern) (user-error "A policy needs a pattern"))
     (condition-case err
-        (progn (rabbitmq-api-put-policy profile vhost name pattern definition
+        (progn (mabbit-api-put-policy profile vhost name pattern definition
                                         priority target)
                (message "Saved policy %s" name)
-               (rabbitmq-refresh))
-      (rabbitmq-api-error (user-error "Failed: %s" (cadr err))))))
+               (mabbit-refresh))
+      (mabbit-api-error (user-error "Failed: %s" (cadr err))))))
 
 ;;;###autoload
-(defun rabbitmq-create-policy ()
+(defun mabbit-create-policy ()
   "Create a policy."
   (interactive)
-  (let* ((profile rabbitmq--profile)
-         (vhost (rabbitmq--read-vhost profile (rabbitmq--current-vhost)))
+  (let* ((profile mabbit--profile)
+         (vhost (mabbit--read-vhost profile (mabbit--current-vhost)))
          (name (read-string "Policy name: ")))
     (when (string-empty-p name) (user-error "A policy needs a name"))
-    (when (and (rabbitmq--find-policy profile vhost name)
+    (when (and (mabbit--find-policy profile vhost name)
                (not (yes-or-no-p (format "Policy `%s' exists; overwrite? " name))))
       (user-error "Cancelled"))
-    (rabbitmq--policy-prompt profile vhost name nil)))
+    (mabbit--policy-prompt profile vhost name nil)))
 
-(defun rabbitmq--edit-policy (profile ident)
+(defun mabbit--edit-policy (profile ident)
   "Edit the policy IDENT = (VHOST . NAME) on PROFILE."
-  (let ((existing (or (rabbitmq--find-policy profile (car ident) (cdr ident))
+  (let ((existing (or (mabbit--find-policy profile (car ident) (cdr ident))
                       (user-error "Policy %s no longer exists" (cdr ident)))))
-    (rabbitmq--policy-prompt profile (car ident) (cdr ident) existing)))
+    (mabbit--policy-prompt profile (car ident) (cdr ident) existing)))
 
-(defun rabbitmq--delete-policy (profile ident)
+(defun mabbit--delete-policy (profile ident)
   "Delete policy IDENT = (VHOST . NAME) on PROFILE after confirmation."
-  (when (rabbitmq--confirm "Delete" "policy" (cdr ident)
+  (when (mabbit--confirm "Delete" "policy" (cdr ident)
                            "queues and exchanges matching it lose its settings")
-    (rabbitmq-api-delete-policy profile (car ident) (cdr ident))
+    (mabbit-api-delete-policy profile (car ident) (cdr ident))
     (message "Deleted policy %s" (cdr ident))
-    (rabbitmq-refresh)))
+    (mabbit-refresh)))
 
 ;;;; Users and permissions
 
-(defconst rabbitmq--known-tags
+(defconst mabbit--known-tags
   '("administrator" "monitoring" "management" "policymaker" "impersonator")
   "User tags offered for completion.")
 
-(defmacro rabbitmq--api-guard (&rest body)
-  "Run BODY, turning `rabbitmq-api-error' into a `user-error'."
+(defmacro mabbit--api-guard (&rest body)
+  "Run BODY, turning `mabbit-api-error' into a `user-error'."
   (declare (indent 0))
   `(condition-case err
        (progn ,@body)
-     (rabbitmq-api-error (user-error "Failed: %s" (cadr err)))))
+     (mabbit-api-error (user-error "Failed: %s" (cadr err)))))
 
-(defun rabbitmq--user-tags (user)
+(defun mabbit--user-tags (user)
   "Return the tags of USER, an API alist, as a list of strings."
   (let ((tags (alist-get 'tags user)))
     (if (stringp tags) (split-string tags "[ ,]+" t) tags)))
 
-(defun rabbitmq--insert-permission (perm)
+(defun mabbit--insert-permission (perm)
   "Insert the permission PERM of one user on one vhost."
-  (magit-insert-section (rabbitmq-permission (cons (alist-get 'user perm)
+  (magit-insert-section (mabbit-permission (cons (alist-get 'user perm)
                                                    (alist-get 'vhost perm)))
     (magit-insert-heading
-      "    " (rabbitmq--icon 'permission) (rabbitmq--label "vhost ")
-      (propertize (rabbitmq--pad (alist-get 'vhost perm) 14)
-                  'face 'rabbitmq-name)
-      (rabbitmq--label " configure ") (rabbitmq--perm-cell (alist-get 'configure perm) 14)
-      (rabbitmq--label " write ") (rabbitmq--perm-cell (alist-get 'write perm) 14)
-      (rabbitmq--label " read ") (rabbitmq--perm-cell (alist-get 'read perm) 14))))
+      "    " (mabbit--icon 'permission) (mabbit--label "vhost ")
+      (propertize (mabbit--pad (alist-get 'vhost perm) 14)
+                  'face 'mabbit-name)
+      (mabbit--label " configure ") (mabbit--perm-cell (alist-get 'configure perm) 14)
+      (mabbit--label " write ") (mabbit--perm-cell (alist-get 'write perm) 14)
+      (mabbit--label " read ") (mabbit--perm-cell (alist-get 'read perm) 14))))
 
-(defun rabbitmq--insert-user (user perms)
+(defun mabbit--insert-user (user perms)
   "Insert USER, an API alist, with its PERMS."
   (let* ((name (alist-get 'name user))
-         (tags (rabbitmq--user-tags user))
+         (tags (mabbit--user-tags user))
          (mine (cl-remove-if-not (lambda (p) (equal (alist-get 'user p) name))
                                  perms)))
-    (magit-insert-section (rabbitmq-user name)
+    (magit-insert-section (mabbit-user name)
       (magit-insert-heading
-        "  " (rabbitmq--icon (if (member "administrator" tags) 'admin 'user))
-        (propertize (rabbitmq--pad name 24) 'face 'rabbitmq-name)
-        " " (propertize (rabbitmq--pad (if tags (string-join tags ",") "-") 36)
+        "  " (mabbit--icon (if (member "administrator" tags) 'admin 'user))
+        (propertize (mabbit--pad name 24) 'face 'mabbit-name)
+        " " (propertize (mabbit--pad (if tags (string-join tags ",") "-") 36)
                         'face (if (member "administrator" tags)
-                                  'rabbitmq-warn 'rabbitmq-label))
+                                  'mabbit-warn 'mabbit-label))
         (if (string-empty-p (or (alist-get 'password_hash user) ""))
-            (propertize "  no password" 'face 'rabbitmq-label) "")
+            (propertize "  no password" 'face 'mabbit-label) "")
         (if (equal name "guest")
-            (propertize "  default account" 'face 'rabbitmq-warn) ""))
+            (propertize "  default account" 'face 'mabbit-warn) ""))
       (if mine
           (dolist (p (sort (copy-sequence mine)
                            (lambda (a b) (string< (alist-get 'vhost a)
                                                   (alist-get 'vhost b)))))
-            (rabbitmq--insert-permission p))
-        (insert (rabbitmq--label
-                 (concat "    " (rabbitmq--icon-pad) "(no vhost permissions)\n")))))))
+            (mabbit--insert-permission p))
+        (insert (mabbit--label
+                 (concat "    " (mabbit--icon-pad) "(no vhost permissions)\n")))))))
 
-(defun rabbitmq--insert-users (data)
+(defun mabbit--insert-users (data)
   "Draw the users and permissions in DATA."
   (let ((users (sort (copy-sequence (plist-get data :users))
                      (lambda (a b) (string< (alist-get 'name a)
                                             (alist-get 'name b))))))
-    (magit-insert-section (rabbitmq-users)
-      (magit-insert-heading (rabbitmq--heading "Users" (length users) 'user))
+    (magit-insert-section (mabbit-users)
+      (magit-insert-heading (mabbit--heading "Users" (length users) 'user))
       (dolist (u users)
-        (rabbitmq--insert-user u (plist-get data :permissions)))
+        (mabbit--insert-user u (plist-get data :permissions)))
       (insert "\n"))))
 
 ;;;###autoload
-(defun rabbitmq-users (&optional profile)
+(defun mabbit-users (&optional profile)
   "Show users and permissions of PROFILE, or of the current buffer's broker."
   (interactive)
-  (let* ((profile (or profile rabbitmq--profile (rabbitmq--read-profile)))
-         (buffer (rabbitmq--view-buffer
-                  "users" profile 'rabbitmq-users-mode
+  (let* ((profile (or profile mabbit--profile (mabbit--read-profile)))
+         (buffer (mabbit--view-buffer
+                  "users" profile 'mabbit-users-mode
                   (lambda ()
-                    (rabbitmq--redraw
-                     (lambda () (list :users (rabbitmq-api-users profile)
+                    (mabbit--redraw
+                     (lambda () (list :users (mabbit-api-users profile)
                                       :permissions
-                                      (rabbitmq-api-permissions profile)))
-                     #'rabbitmq--insert-users)))))
-    (rabbitmq--open-view buffer)))
+                                      (mabbit-api-permissions profile)))
+                     #'mabbit--insert-users)))))
+    (mabbit--open-view buffer)))
 
-(defun rabbitmq--user-at-point ()
+(defun mabbit--user-at-point ()
   "Return the user name at point, also from one of the user's permissions."
-  (pcase (rabbitmq--thing-at-point)
-    (`(rabbitmq-user . ,name) name)
-    (`(rabbitmq-permission . ,(and `(,user . ,_) _)) user)
+  (pcase (mabbit--thing-at-point)
+    (`(mabbit-user . ,name) name)
+    (`(mabbit-permission . ,(and `(,user . ,_) _)) user)
     (_ (user-error "No user at point"))))
 
-(defun rabbitmq--read-new-password (name)
+(defun mabbit--read-new-password (name)
   "Read and confirm a non-empty password for user NAME."
   (let ((pw (read-passwd (format "New password for %s: " name) t)))
     (when (string-empty-p pw) (user-error "Empty passwords are refused"))
     pw))
 
 ;;;###autoload
-(defun rabbitmq-create-user ()
+(defun mabbit-create-user ()
   "Create a user, or overwrite an existing one."
   (interactive)
-  (let* ((profile rabbitmq--profile)
+  (let* ((profile mabbit--profile)
          (name (read-string "User name: ")))
     (when (string-empty-p name) (user-error "A user needs a name"))
-    (let* ((password (rabbitmq--read-new-password name))
+    (let* ((password (mabbit--read-new-password name))
            (tags (string-join
                   (completing-read-multiple
                    "Tags (comma separated, empty for none): "
-                   rabbitmq--known-tags)
+                   mabbit--known-tags)
                   ",")))
-      (rabbitmq--api-guard
-       (rabbitmq-api-create-user profile name password tags)
+      (mabbit--api-guard
+       (mabbit-api-create-user profile name password tags)
        (message "Created user %s" name)
-       (rabbitmq-refresh)))))
+       (mabbit-refresh)))))
 
 ;;;###autoload
-(defun rabbitmq-user-set-password ()
+(defun mabbit-user-set-password ()
   "Change the password of the user at point; tags and permissions stay."
   (interactive)
-  (let* ((profile rabbitmq--profile)
-         (name (rabbitmq--user-at-point))
-         (password (rabbitmq--read-new-password name)))
-    (rabbitmq--api-guard
-     (rabbitmq-api-set-password profile name password)
+  (let* ((profile mabbit--profile)
+         (name (mabbit--user-at-point))
+         (password (mabbit--read-new-password name)))
+    (mabbit--api-guard
+     (mabbit-api-set-password profile name password)
      (message "Changed the password of %s" name))))
 
 ;;;###autoload
-(defun rabbitmq-user-set-tags ()
+(defun mabbit-user-set-tags ()
   "Change the tags of the user at point; the password is kept."
   (interactive)
-  (let* ((profile rabbitmq--profile)
-         (name (rabbitmq--user-at-point))
-         (current (rabbitmq--user-tags (rabbitmq-api-user profile name)))
+  (let* ((profile mabbit--profile)
+         (name (mabbit--user-at-point))
+         (current (mabbit--user-tags (mabbit-api-user profile name)))
          (tags (string-join
                 (completing-read-multiple
-                 (format "Tags for %s: " name) rabbitmq--known-tags nil nil
+                 (format "Tags for %s: " name) mabbit--known-tags nil nil
                  (string-join current ","))
                 ",")))
-    (rabbitmq--api-guard
-     (rabbitmq-api-set-user-tags profile name tags)
+    (mabbit--api-guard
+     (mabbit-api-set-user-tags profile name tags)
      (message "Tags of %s are now: %s" name (if (string-empty-p tags) "-" tags))
-     (rabbitmq-refresh))))
+     (mabbit-refresh))))
 
-(defun rabbitmq--existing-permission (profile vhost user)
+(defun mabbit--existing-permission (profile vhost user)
   "Return USER's permission alist on VHOST, or nil."
   (cl-find-if (lambda (p) (and (equal (alist-get 'user p) user)
                                (equal (alist-get 'vhost p) vhost)))
-              (rabbitmq-api-permissions profile)))
+              (mabbit-api-permissions profile)))
 
 ;;;###autoload
-(defun rabbitmq-grant-permissions ()
+(defun mabbit-grant-permissions ()
   "Set the configure, write and read permissions of the user at point.
 Point on one of the user's existing permissions edits that one."
   (interactive)
-  (let* ((profile rabbitmq--profile)
-         (user (rabbitmq--user-at-point))
-         (default-vhost (pcase (rabbitmq--thing-at-point)
-                          (`(rabbitmq-permission . ,(and `(,_ . ,v) _)) v)))
-         (vhost (rabbitmq--read-vhost profile default-vhost))
-         (old (rabbitmq--existing-permission profile vhost user))
+  (let* ((profile mabbit--profile)
+         (user (mabbit--user-at-point))
+         (default-vhost (pcase (mabbit--thing-at-point)
+                          (`(mabbit-permission . ,(and `(,_ . ,v) _)) v)))
+         (vhost (mabbit--read-vhost profile default-vhost))
+         (old (mabbit--existing-permission profile vhost user))
          (configure (read-string "Configure regexp: "
                                  (or (alist-get 'configure old) ".*")))
          (write (read-string "Write regexp: " (or (alist-get 'write old) ".*")))
          (read (read-string "Read regexp: " (or (alist-get 'read old) ".*"))))
-    (rabbitmq--api-guard
-     (rabbitmq-api-set-permissions profile vhost user configure write read)
+    (mabbit--api-guard
+     (mabbit-api-set-permissions profile vhost user configure write read)
      (message "%s can now configure %s, write %s, read %s on %s"
               user configure write read vhost)
-     (rabbitmq-refresh))))
+     (mabbit-refresh))))
 
-(defun rabbitmq--delete-user (profile name)
+(defun mabbit--delete-user (profile name)
   "Delete user NAME on PROFILE after confirmation.
 Refuses to delete the account this profile signs in with."
-  (when (equal name (rabbitmq-api--prop profile :user))
+  (when (equal name (mabbit-api--prop profile :user))
     (user-error "Refusing to delete `%s': this profile signs in as that user"
                 name))
-  (when (rabbitmq--confirm "Delete" "user" name
+  (when (mabbit--confirm "Delete" "user" name
                            "open connections of this user are closed")
-    (rabbitmq-api-delete-user profile name)
+    (mabbit-api-delete-user profile name)
     (message "Deleted user %s" name)
-    (rabbitmq-refresh)))
+    (mabbit-refresh)))
 
-(defun rabbitmq--revoke-permissions (profile ident)
+(defun mabbit--revoke-permissions (profile ident)
   "Revoke permission IDENT = (USER . VHOST) on PROFILE after confirmation."
-  (when (rabbitmq--confirm "Revoke" "permissions"
+  (when (mabbit--confirm "Revoke" "permissions"
                            (format "%s on %s" (car ident) (cdr ident)))
-    (rabbitmq-api-delete-permissions profile (cdr ident) (car ident))
+    (mabbit-api-delete-permissions profile (cdr ident) (car ident))
     (message "Revoked %s's permissions on %s" (car ident) (cdr ident))
-    (rabbitmq-refresh)))
+    (mabbit-refresh)))
 
 ;;;; Generic edit
 
 ;;;###autoload
-(defun rabbitmq-edit ()
+(defun mabbit-edit ()
   "Edit the policy, user (its tags) or permission at point."
   (interactive)
-  (let ((profile rabbitmq--profile))
-    (rabbitmq--api-guard
-     (pcase (rabbitmq--thing-at-point)
-       (`(rabbitmq-policy . ,ident) (rabbitmq--edit-policy profile ident))
-       (`(rabbitmq-user . ,_) (rabbitmq-user-set-tags))
-       (`(rabbitmq-permission . ,_) (rabbitmq-grant-permissions))
+  (let ((profile mabbit--profile))
+    (mabbit--api-guard
+     (pcase (mabbit--thing-at-point)
+       (`(mabbit-policy . ,ident) (mabbit--edit-policy profile ident))
+       (`(mabbit-user . ,_) (mabbit-user-set-tags))
+       (`(mabbit-permission . ,_) (mabbit-grant-permissions))
        (_ (user-error "Nothing editable at point"))))))
 
 (provide 'mabbit-admin)
