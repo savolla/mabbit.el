@@ -1,4 +1,4 @@
-;;; rabbitmq-evil.el --- Evil key bindings for rabbitmq.el  -*- lexical-binding: t; -*-
+;;; mabbit-evil.el --- Evil key bindings for mabbit.el  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026
 
@@ -7,12 +7,12 @@
 ;; Keywords: tools comm
 ;; SPDX-License-Identifier: GPL-3.0-or-later
 
-;; This file is part of rabbitmq.el.
+;; This file is part of mabbit.el.
 
 ;;; Commentary:
 
-;; Evil support for rabbitmq.el.  It is loaded automatically once both
-;; evil and rabbitmq.el are present (see `rabbitmq-evil-auto-setup').
+;; Evil support for mabbit.el.  It is loaded automatically once both
+;; evil and mabbit.el are present (see `mabbit-evil-auto-setup').
 ;;
 ;; The buffers are read-only views, so they start in Motion state and
 ;; all of evil's movement and search keys (`j' `k' `gg' `G' `/' `n' `N'
@@ -36,17 +36,17 @@
 ;;; Code:
 
 (require 'evil)
-(require 'rabbitmq)
+(require 'mabbit)
 
-(defcustom rabbitmq-evil-initial-state 'motion
-  "Evil state in which rabbitmq.el buffers start.
+(defcustom mabbit-evil-initial-state 'motion
+  "Evil state in which mabbit.el buffers start.
 Motion is right for read-only views.  Use `emacs' to get the plain
 Emacs bindings back inside these buffers."
   :type '(choice (const motion) (const normal) (const emacs))
-  :group 'rabbitmq)
+  :group 'mabbit)
 
-(defconst rabbitmq-evil-bindings
-  '(("RET"    . rabbitmq-visit)
+(defconst mabbit-evil-bindings
+  '(("RET"    . mabbit-visit)
     ("TAB"    . magit-section-toggle)
     ("<tab>"  . magit-section-toggle)
     ("za"     . magit-section-toggle)
@@ -57,42 +57,42 @@ Emacs bindings back inside these buffers."
     ("gj"     . magit-section-forward-sibling)
     ("gk"     . magit-section-backward-sibling)
     ("gh"     . magit-section-up)
-    ("gr"     . rabbitmq-refresh)
-    ("ga"     . rabbitmq-auto-refresh-mode)
-    ("gv"     . rabbitmq-views-dispatch)
-    ("?"      . rabbitmq-dispatch)
-    ("gp"     . rabbitmq-queue-peek)
-    ("gP"     . rabbitmq-publish)
-    ("c"      . rabbitmq-create-dispatch)
-    ("e"      . rabbitmq-edit)
-    ("x"      . rabbitmq-delete)
-    ("X"      . rabbitmq-purge)
-    ("R"      . rabbitmq-restart-shovel)
-    ("gw"     . rabbitmq-user-set-password)
-    ("gf"     . rabbitmq-filter)
-    ("gs"     . rabbitmq-sort)
-    ("gV"     . rabbitmq-set-vhost)
-    ("gC"     . rabbitmq-switch-profile)
+    ("gr"     . mabbit-refresh)
+    ("ga"     . mabbit-auto-refresh-mode)
+    ("gv"     . mabbit-views-dispatch)
+    ("?"      . mabbit-dispatch)
+    ("gp"     . mabbit-queue-peek)
+    ("gP"     . mabbit-publish)
+    ("c"      . mabbit-create-dispatch)
+    ("e"      . mabbit-edit)
+    ("x"      . mabbit-delete)
+    ("X"      . mabbit-purge)
+    ("R"      . mabbit-restart-shovel)
+    ("gw"     . mabbit-user-set-password)
+    ("gf"     . mabbit-filter)
+    ("gs"     . mabbit-sort)
+    ("gV"     . mabbit-set-vhost)
+    ("gC"     . mabbit-switch-profile)
     ("q"      . quit-window))
-  "Key bindings installed in rabbitmq.el buffers, as (KEY . COMMAND).
+  "Key bindings installed in mabbit.el buffers, as (KEY . COMMAND).
 Keys are in `kbd' syntax.  They apply in Motion and Normal state.")
 
 ;;;###autoload
-(defun rabbitmq-evil-setup ()
-  "Install the Evil states and key bindings for rabbitmq.el buffers."
+(defun mabbit-evil-setup ()
+  "Install the Evil states and key bindings for mabbit.el buffers."
   (interactive)
-  (evil-set-initial-state 'rabbitmq-mode rabbitmq-evil-initial-state)
-  (evil-set-initial-state 'rabbitmq-compose-mode 'insert)
-  (dolist (b rabbitmq-evil-bindings)
-    (evil-define-key* '(motion normal) rabbitmq-mode-map
-                      (kbd (car b)) (cdr b)))
+  (evil-set-initial-state 'mabbit-mode mabbit-evil-initial-state)
+  (evil-set-initial-state 'mabbit-compose-mode 'insert)
+  (dolist (b mabbit-evil-bindings)
+    (evil-define-key* '(motion normal) mabbit-mode-map
+      (kbd (car b)) (cdr b)))
   ;; Buffers that already exist pick the new maps up on their next state change.
   (dolist (buf (buffer-list))
     (with-current-buffer buf
-      (when (and (derived-mode-p 'rabbitmq-mode) (bound-and-true-p evil-local-mode))
+      (when (and (derived-mode-p 'mabbit-mode) (bound-and-true-p evil-local-mode))
         (evil-normalize-keymaps)))))
 
-(rabbitmq-evil-setup)
+(mabbit-evil-setup)
 
-(provide 'rabbitmq-evil)
-;;; rabbitmq-evil.el ends here
+(provide 'mabbit-evil)
+;;; mabbit-evil.el ends here

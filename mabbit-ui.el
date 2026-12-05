@@ -1,4 +1,4 @@
-;;; rabbitmq-ui.el --- Shared UI plumbing for rabbitmq.el  -*- lexical-binding: t; -*-
+;;; mabbit-ui.el --- Shared UI plumbing for mabbit.el  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026
 
@@ -7,140 +7,140 @@
 ;; Keywords: tools comm
 ;; SPDX-License-Identifier: GPL-3.0-or-later
 
-;; This file is part of rabbitmq.el.
+;; This file is part of mabbit.el.
 
 ;;; Commentary:
 
 ;; Faces, formatting helpers, the parent major mode, and the redraw
-;; machinery shared by every rabbitmq.el buffer.
+;; machinery shared by every mabbit.el buffer.
 
 ;;; Code:
 
 (require 'cl-lib)
 (require 'subr-x)
 (require 'magit-section)
-(require 'rabbitmq-api)
+(require 'mabbit-api)
 
-;; Commands bound in `rabbitmq-mode-map' but defined in later files.
-(declare-function rabbitmq-visit "rabbitmq-views")
-(declare-function rabbitmq-queue-peek "rabbitmq-views")
-(declare-function rabbitmq-publish "rabbitmq-views")
-(declare-function rabbitmq-purge "rabbitmq-views")
-(declare-function rabbitmq-delete "rabbitmq-views")
-(declare-function rabbitmq-dispatch "rabbitmq")
-(declare-function rabbitmq-create-dispatch "rabbitmq")
-(declare-function rabbitmq-filter "rabbitmq")
-(declare-function rabbitmq-sort "rabbitmq")
-(declare-function rabbitmq-set-vhost "rabbitmq")
-(declare-function rabbitmq-switch-profile "rabbitmq")
-(declare-function rabbitmq-views-dispatch "rabbitmq")
-(declare-function rabbitmq-edit "rabbitmq-admin")
-(declare-function rabbitmq-user-set-password "rabbitmq-admin")
-(declare-function rabbitmq-restart-shovel "rabbitmq-links")
+;; Commands bound in `mabbit-mode-map' but defined in later files.
+(declare-function mabbit-visit "mabbit-views")
+(declare-function mabbit-queue-peek "mabbit-views")
+(declare-function mabbit-publish "mabbit-views")
+(declare-function mabbit-purge "mabbit-views")
+(declare-function mabbit-delete "mabbit-views")
+(declare-function mabbit-dispatch "mabbit")
+(declare-function mabbit-create-dispatch "mabbit")
+(declare-function mabbit-filter "mabbit")
+(declare-function mabbit-sort "mabbit")
+(declare-function mabbit-set-vhost "mabbit")
+(declare-function mabbit-switch-profile "mabbit")
+(declare-function mabbit-views-dispatch "mabbit")
+(declare-function mabbit-edit "mabbit-admin")
+(declare-function mabbit-user-set-password "mabbit-admin")
+(declare-function mabbit-restart-shovel "mabbit-links")
 
 ;;;; Options
 
-(defcustom rabbitmq-refresh-interval 5
-  "Seconds between refreshes while `rabbitmq-auto-refresh-mode' is on."
+(defcustom mabbit-refresh-interval 5
+  "Seconds between refreshes while `mabbit-auto-refresh-mode' is on."
   :type 'number
-  :group 'rabbitmq)
+  :group 'mabbit)
 
-(defcustom rabbitmq-confirm-destructive 'name
+(defcustom mabbit-confirm-destructive 'name
   "How to confirm destructive commands such as deleting or purging.
 `name' makes you type the object's name, `yes' asks yes-or-no, and
 nil never asks."
   :type '(choice (const :tag "Type the name" name)
                  (const :tag "Answer yes or no" yes)
                  (const :tag "Do not ask" nil))
-  :group 'rabbitmq)
+  :group 'mabbit)
 
-(defcustom rabbitmq-hide-system-exchanges t
+(defcustom mabbit-hide-system-exchanges t
   "When non-nil, put the default and amq.* exchanges in a collapsed group."
   :type 'boolean
-  :group 'rabbitmq)
+  :group 'mabbit)
 
-(defcustom rabbitmq-evil-auto-setup t
+(defcustom mabbit-evil-auto-setup t
   "When non-nil, load the Evil key bindings as soon as Evil is available.
-Set this to nil before loading rabbitmq.el to keep the plain Emacs
-bindings, or to load `rabbitmq-evil' yourself."
+Set this to nil before loading mabbit.el to keep the plain Emacs
+bindings, or to load `mabbit-evil' yourself."
   :type 'boolean
-  :group 'rabbitmq)
+  :group 'mabbit)
 
-(defcustom rabbitmq-peek-count 10
-  "Default number of messages fetched by `rabbitmq-queue-peek'."
+(defcustom mabbit-peek-count 10
+  "Default number of messages fetched by `mabbit-queue-peek'."
   :type 'integer
-  :group 'rabbitmq)
+  :group 'mabbit)
 
 ;;;; Faces
 
-(defface rabbitmq-name '((t :inherit font-lock-function-name-face))
+(defface mabbit-name '((t :inherit font-lock-function-name-face))
   "Face for queue, exchange and node names."
-  :group 'rabbitmq)
+  :group 'mabbit)
 
-(defface rabbitmq-label '((t :inherit shadow))
+(defface mabbit-label '((t :inherit shadow))
   "Face for labels and de-emphasized text."
-  :group 'rabbitmq)
+  :group 'mabbit)
 
-(defface rabbitmq-ok '((t :inherit success))
+(defface mabbit-ok '((t :inherit success))
   "Face for healthy states."
-  :group 'rabbitmq)
+  :group 'mabbit)
 
-(defface rabbitmq-warn '((t :inherit warning))
+(defface mabbit-warn '((t :inherit warning))
   "Face for states that deserve attention, such as a backlog without consumers."
-  :group 'rabbitmq)
+  :group 'mabbit)
 
-(defface rabbitmq-bad '((t :inherit error))
+(defface mabbit-bad '((t :inherit error))
   "Face for failed states and active alarms."
-  :group 'rabbitmq)
+  :group 'mabbit)
 
 ;;;; Buffer-local state
 
-(defvar-local rabbitmq--profile nil
+(defvar-local mabbit--profile nil
   "The profile (NAME . PLIST) this buffer talks to.")
 
-(defvar-local rabbitmq--refresh-function nil
+(defvar-local mabbit--refresh-function nil
   "Function of no arguments that refetches and redraws this buffer.")
 
-(defvar-local rabbitmq--auto-refresh-timer nil
-  "Timer driving `rabbitmq-auto-refresh-mode' in this buffer.")
+(defvar-local mabbit--auto-refresh-timer nil
+  "Timer driving `mabbit-auto-refresh-mode' in this buffer.")
 
-(defvar-local rabbitmq--last-refresh nil
+(defvar-local mabbit--last-refresh nil
   "Time of this buffer's last successful refresh.")
 
-(defvar rabbitmq--vhost-filter)
-(defvar rabbitmq--name-filter)
-(defvar rabbitmq-auto-refresh-mode)
+(defvar mabbit--vhost-filter)
+(defvar mabbit--name-filter)
+(defvar mabbit-auto-refresh-mode)
 
 ;;;; Data helpers
 
-(defun rabbitmq--get (alist &rest keys)
+(defun mabbit--get (alist &rest keys)
   "Follow KEYS through nested ALIST, returning nil on any miss."
   (let ((v alist))
     (dolist (k keys v)
       (setq v (and (consp v) (alist-get k v))))))
 
-(defun rabbitmq--vhost-name (vhost)
+(defun mabbit--vhost-name (vhost)
   "Display name for VHOST."
   (if (string-empty-p vhost) "(none)" vhost))
 
 ;;;; Formatting
 
-(defun rabbitmq--count (n)
+(defun mabbit--count (n)
   "Format message or object count N compactly."
   (cond ((not (numberp n)) "-")
         ((>= n 10000000) (format "%.1fM" (/ n 1e6)))
         ((>= n 100000) (format "%dk" (/ n 1000)))
         (t (format "%d" n))))
 
-(defun rabbitmq--rate (r)
+(defun mabbit--rate (r)
   "Format the per-second rate R."
   (if (numberp r) (format "%.1f/s" r) "-"))
 
-(defun rabbitmq--bytes (n)
+(defun mabbit--bytes (n)
   "Format byte count N."
   (if (numberp n) (file-size-human-readable n 'iec) "-"))
 
-(defun rabbitmq--duration (ms)
+(defun mabbit--duration (ms)
   "Format the millisecond duration MS."
   (if (not (numberp ms))
       "-"
@@ -152,62 +152,62 @@ bindings, or to load `rabbitmq-evil' yourself."
             ((> h 0) (format "%dh %dm" h m))
             (t (format "%dm %ds" m (% s 60)))))))
 
-(defun rabbitmq--pad (string width &optional right)
+(defun mabbit--pad (string width &optional right)
   "Truncate or pad STRING to WIDTH columns; right-align when RIGHT."
   (let ((s (truncate-string-to-width (or string "") width 0 nil "…")))
     (if right
         (string-pad s width ?\s t)
       (string-pad s width))))
 
-(defun rabbitmq--state-face (state)
+(defun mabbit--state-face (state)
   "Return the face for a queue, node or connection STATE string."
   (pcase state
-    ((or "running" "idle" "Running" "up") 'rabbitmq-ok)
-    ((or "flow" "blocking" "blocked" "syncing") 'rabbitmq-warn)
-    ((pred null) 'rabbitmq-label)
-    (_ 'rabbitmq-bad)))
+    ((or "running" "idle" "Running" "up") 'mabbit-ok)
+    ((or "flow" "blocking" "blocked" "syncing") 'mabbit-warn)
+    ((pred null) 'mabbit-label)
+    (_ 'mabbit-bad)))
 
-(defun rabbitmq--format-args (args)
+(defun mabbit--format-args (args)
   "Render the alist ARGS as \"key=value, ...\"."
   (if (null args)
       "-"
     (mapconcat (lambda (kv) (format "%s=%s" (car kv) (cdr kv))) args ", ")))
 
-(defun rabbitmq--label (string)
+(defun mabbit--label (string)
   "Return STRING propertized as a label."
-  (propertize string 'face 'rabbitmq-label))
+  (propertize string 'face 'mabbit-label))
 
-(defvar rabbitmq--kv-indent "  "
-  "Indentation of `rabbitmq--kv' lines; bound deeper for nested details.")
+(defvar mabbit--kv-indent "  "
+  "Indentation of `mabbit--kv' lines; bound deeper for nested details.")
 
-(defun rabbitmq--kv (label value &optional face)
+(defun mabbit--kv (label value &optional face)
   "Insert an indented LABEL: VALUE line; VALUE may carry FACE."
-  (insert rabbitmq--kv-indent (rabbitmq--label (string-pad label 14))
+  (insert mabbit--kv-indent (mabbit--label (string-pad label 14))
           (if face (propertize (format "%s" value) 'face face)
             (format "%s" value))
           "\n"))
 
-(defun rabbitmq--heading (title count &optional icon)
+(defun mabbit--heading (title count &optional icon)
   "Return the heading text for a section TITLE with COUNT entries.
-ICON, a kind known to `rabbitmq--icon', is drawn in front of it."
-  (concat (if icon (rabbitmq--icon icon) "")
+ICON, a kind known to `mabbit--icon', is drawn in front of it."
+  (concat (if icon (mabbit--icon icon) "")
           (propertize title 'face 'magit-section-heading)
-          (rabbitmq--label (format " (%d)" count))))
+          (mabbit--label (format " (%d)" count))))
 
-(defun rabbitmq--read-profile ()
+(defun mabbit--read-profile ()
   "Return a profile chosen by the user, without prompting when only one exists."
-  (cond ((null rabbitmq-profiles)
-         (user-error "Set `rabbitmq-profiles' first"))
-        ((null (cdr rabbitmq-profiles)) (car rabbitmq-profiles))
-        (t (rabbitmq-api-profile
+  (cond ((null mabbit-profiles)
+         (user-error "Set `mabbit-profiles' first"))
+        ((null (cdr mabbit-profiles)) (car mabbit-profiles))
+        (t (mabbit-api-profile
             (completing-read "RabbitMQ profile: "
-                             (mapcar #'car rabbitmq-profiles) nil t)))))
+                             (mapcar #'car mabbit-profiles) nil t)))))
 
 ;;;; Icons and colors
 
 (declare-function nerd-icons-mdicon "nerd-icons")
 
-(defcustom rabbitmq-icons 'auto
+(defcustom mabbit-icons 'auto
   "Which icons to draw next to objects.
 `auto' uses `nerd-icons' when it is installed and the frame is
 graphical, and plain Unicode symbols otherwise.  `nerd-icons' insists
@@ -217,76 +217,76 @@ symbols, and nil draws no icons at all."
                  (const :tag "nerd-icons" nerd-icons)
                  (const :tag "Unicode symbols" unicode)
                  (const :tag "None" nil))
-  :group 'rabbitmq)
+  :group 'mabbit)
 
-(defcustom rabbitmq-count-high 1000
-  "Message counts at or above this are drawn with `rabbitmq-count-high'."
+(defcustom mabbit-count-high 1000
+  "Message counts at or above this are drawn with `mabbit-count-high'."
   :type 'integer
-  :group 'rabbitmq)
+  :group 'mabbit)
 
-(defcustom rabbitmq-count-critical 100000
-  "Message counts at or above this are drawn with `rabbitmq-count-critical'."
+(defcustom mabbit-count-critical 100000
+  "Message counts at or above this are drawn with `mabbit-count-critical'."
   :type 'integer
-  :group 'rabbitmq)
+  :group 'mabbit)
 
-(defcustom rabbitmq-show-bars t
+(defcustom mabbit-show-bars t
   "When non-nil, draw small inline bars for queue backlog and node memory."
   :type 'boolean
-  :group 'rabbitmq)
+  :group 'mabbit)
 
-(defface rabbitmq-header '((t :inherit font-lock-keyword-face :weight bold))
+(defface mabbit-header '((t :inherit font-lock-keyword-face :weight bold))
   "Face for the broker name."
-  :group 'rabbitmq)
+  :group 'mabbit)
 
-(defface rabbitmq-count-zero '((t :inherit shadow))
+(defface mabbit-count-zero '((t :inherit shadow))
   "Face for a count of zero."
-  :group 'rabbitmq)
+  :group 'mabbit)
 
-(defface rabbitmq-count-high '((t :inherit warning))
-  "Face for a count above `rabbitmq-count-high'."
-  :group 'rabbitmq)
+(defface mabbit-count-high '((t :inherit warning))
+  "Face for a count above `mabbit-count-high'."
+  :group 'mabbit)
 
-(defface rabbitmq-count-critical '((t :inherit error :weight bold))
-  "Face for a count above `rabbitmq-count-critical'."
-  :group 'rabbitmq)
+(defface mabbit-count-critical '((t :inherit error :weight bold))
+  "Face for a count above `mabbit-count-critical'."
+  :group 'mabbit)
 
-(defface rabbitmq-type-classic '((t :inherit shadow))
+(defface mabbit-type-classic '((t :inherit shadow))
   "Face for classic queues."
-  :group 'rabbitmq)
+  :group 'mabbit)
 
-(defface rabbitmq-type-quorum '((t :inherit font-lock-keyword-face))
+(defface mabbit-type-quorum '((t :inherit font-lock-keyword-face))
   "Face for quorum queues."
-  :group 'rabbitmq)
+  :group 'mabbit)
 
-(defface rabbitmq-type-stream '((t :inherit font-lock-builtin-face))
+(defface mabbit-type-stream '((t :inherit font-lock-builtin-face))
   "Face for streams."
-  :group 'rabbitmq)
+  :group 'mabbit)
 
-(defface rabbitmq-xtype-direct '((t :inherit font-lock-string-face))
+(defface mabbit-xtype-direct '((t :inherit font-lock-string-face))
   "Face for direct exchanges."
-  :group 'rabbitmq)
+  :group 'mabbit)
 
-(defface rabbitmq-xtype-topic '((t :inherit font-lock-keyword-face))
+(defface mabbit-xtype-topic '((t :inherit font-lock-keyword-face))
   "Face for topic exchanges."
-  :group 'rabbitmq)
+  :group 'mabbit)
 
-(defface rabbitmq-xtype-fanout '((t :inherit font-lock-builtin-face))
+(defface mabbit-xtype-fanout '((t :inherit font-lock-builtin-face))
   "Face for fanout exchanges."
-  :group 'rabbitmq)
+  :group 'mabbit)
 
-(defface rabbitmq-xtype-headers '((t :inherit font-lock-constant-face))
+(defface mabbit-xtype-headers '((t :inherit font-lock-constant-face))
   "Face for headers exchanges."
-  :group 'rabbitmq)
+  :group 'mabbit)
 
-(defface rabbitmq-bar-empty '((t :inherit shadow))
+(defface mabbit-bar-empty '((t :inherit shadow))
   "Face for the unfilled part of an inline bar, and for zero in a sparkline."
-  :group 'rabbitmq)
+  :group 'mabbit)
 
-(defface rabbitmq-spark '((t :inherit font-lock-constant-face))
+(defface mabbit-spark '((t :inherit font-lock-constant-face))
   "Face for the non-zero part of a sparkline."
-  :group 'rabbitmq)
+  :group 'mabbit)
 
-(defcustom rabbitmq-icon-faces
+(defcustom mabbit-icon-faces
   '((broker . font-lock-keyword-face) (node . font-lock-keyword-face)
     (queue . font-lock-function-name-face)
     (queue-quorum . font-lock-function-name-face)
@@ -300,9 +300,9 @@ symbols, and nil draws no icons at all."
     (memory . shadow) (disk . shadow))
   "Face used for each kind of icon."
   :type '(alist :key-type symbol :value-type face)
-  :group 'rabbitmq)
+  :group 'mabbit)
 
-(defconst rabbitmq--icon-table
+(defconst mabbit--icon-table
   '((broker "nf-md-rabbit" "◆") (node "nf-md-server" "▣")
     (queue "nf-md-inbox" "≡") (queue-quorum "nf-md-inbox_multiple" "≣")
     (queue-stream "nf-md-waves" "≋")
@@ -317,9 +317,9 @@ symbols, and nil draws no icons at all."
     (memory "nf-md-memory" "▤") (disk "nf-md-harddisk" "▥"))
   "Each icon kind with its nerd-icons glyph name and Unicode fallback.")
 
-(defun rabbitmq--icon-mode ()
+(defun mabbit--icon-mode ()
   "Return the icon style in effect: `nerd-icons', `unicode' or nil."
-  (let ((want rabbitmq-icons))
+  (let ((want mabbit-icons))
     (cond ((null want) nil)
           ((eq want 'unicode) 'unicode)
           ((and (or (eq want 'nerd-icons) (display-graphic-p))
@@ -328,69 +328,69 @@ symbols, and nil draws no icons at all."
            'nerd-icons)
           (t 'unicode))))
 
-(defun rabbitmq--icon (kind &optional face)
+(defun mabbit--icon (kind &optional face)
   "Return the icon for KIND followed by a space, or \"\" when icons are off.
-FACE overrides the default face from `rabbitmq-icon-faces'."
-  (let ((mode (rabbitmq--icon-mode))
-        (entry (assq kind rabbitmq--icon-table)))
+FACE overrides the default face from `mabbit-icon-faces'."
+  (let ((mode (mabbit--icon-mode))
+        (entry (assq kind mabbit--icon-table)))
     (if (or (null mode) (null entry))
         ""
       (let* ((base (car (split-string (symbol-name kind) "-")))
-             (face (or face (alist-get kind rabbitmq-icon-faces)
-                       (alist-get (intern base) rabbitmq-icon-faces)
-                       'rabbitmq-label)))
+             (face (or face (alist-get kind mabbit-icon-faces)
+                       (alist-get (intern base) mabbit-icon-faces)
+                       'mabbit-label)))
         (concat
          (or (and (eq mode 'nerd-icons)
                   (ignore-errors (nerd-icons-mdicon (nth 1 entry) :face face)))
              (propertize (nth 2 entry) 'face face))
          " ")))))
 
-(defun rabbitmq--icon-pad ()
+(defun mabbit--icon-pad ()
   "Return spaces as wide as an icon, to align headings with icon rows."
-  (make-string (length (rabbitmq--icon 'queue)) ?\s))
+  (make-string (length (mabbit--icon 'queue)) ?\s))
 
-(defun rabbitmq--queue-icon (type)
+(defun mabbit--queue-icon (type)
   "Return the icon for a queue of TYPE, a string."
-  (rabbitmq--icon (pcase type
+  (mabbit--icon (pcase type
                     ("quorum" 'queue-quorum) ("stream" 'queue-stream)
                     (_ 'queue))))
 
-(defun rabbitmq--exchange-icon (type name)
+(defun mabbit--exchange-icon (type name)
   "Return the icon for an exchange of TYPE called NAME."
-  (rabbitmq--icon (pcase type
+  (mabbit--icon (pcase type
                     ((guard (string-empty-p (or name ""))) 'exchange)
                     ("direct" 'exchange-direct) ("topic" 'exchange-topic)
                     ("fanout" 'exchange-fanout) ("headers" 'exchange-headers)
                     (_ 'exchange))
                   'font-lock-type-face))
 
-(defun rabbitmq--queue-type-face (type)
+(defun mabbit--queue-type-face (type)
   "Return the face for queue TYPE."
   (pcase type
-    ("quorum" 'rabbitmq-type-quorum) ("stream" 'rabbitmq-type-stream)
-    (_ 'rabbitmq-type-classic)))
+    ("quorum" 'mabbit-type-quorum) ("stream" 'mabbit-type-stream)
+    (_ 'mabbit-type-classic)))
 
-(defun rabbitmq--exchange-type-face (type)
+(defun mabbit--exchange-type-face (type)
   "Return the face for exchange TYPE."
   (pcase type
-    ("direct" 'rabbitmq-xtype-direct) ("topic" 'rabbitmq-xtype-topic)
-    ("fanout" 'rabbitmq-xtype-fanout) ("headers" 'rabbitmq-xtype-headers)
-    (_ 'rabbitmq-label)))
+    ("direct" 'mabbit-xtype-direct) ("topic" 'mabbit-xtype-topic)
+    ("fanout" 'mabbit-xtype-fanout) ("headers" 'mabbit-xtype-headers)
+    (_ 'mabbit-label)))
 
-(defun rabbitmq--count-face (n)
+(defun mabbit--count-face (n)
   "Return the face for the message count N."
-  (cond ((not (numberp n)) 'rabbitmq-label)
-        ((<= n 0) 'rabbitmq-count-zero)
-        ((>= n rabbitmq-count-critical) 'rabbitmq-count-critical)
-        ((>= n rabbitmq-count-high) 'rabbitmq-count-high)
+  (cond ((not (numberp n)) 'mabbit-label)
+        ((<= n 0) 'mabbit-count-zero)
+        ((>= n mabbit-count-critical) 'mabbit-count-critical)
+        ((>= n mabbit-count-high) 'mabbit-count-high)
         (t 'default)))
 
-(defun rabbitmq--count-cell (n width)
+(defun mabbit--count-cell (n width)
   "Return the count N right-aligned in WIDTH columns, colored by size."
-  (propertize (rabbitmq--pad (rabbitmq--count n) width t)
-              'face (rabbitmq--count-face n)))
+  (propertize (mabbit--pad (mabbit--count n) width t)
+              'face (mabbit--count-face n)))
 
-(defun rabbitmq--fontify-json (text)
+(defun mabbit--fontify-json (text)
   "Return TEXT, pretty-printed JSON, with keys, strings and literals colored."
   (with-temp-buffer
     (insert text)
@@ -412,40 +412,40 @@ FACE overrides the default face from `rabbitmq-icon-faces'."
                            'face 'font-lock-constant-face)))
     (buffer-string)))
 
-(defun rabbitmq--perm-cell (pattern width)
+(defun mabbit--perm-cell (pattern width)
   "Return the permission regexp PATTERN padded to WIDTH and colored by meaning.
 \".*\" means everything, an empty pattern means nothing."
   (let ((p (or pattern "")))
     (cond ((equal p ".*")
-           (propertize (rabbitmq--pad "all" width) 'face 'rabbitmq-ok))
+           (propertize (mabbit--pad "all" width) 'face 'mabbit-ok))
           ((string-empty-p p)
-           (propertize (rabbitmq--pad "none" width) 'face 'rabbitmq-count-zero))
-          (t (propertize (rabbitmq--pad p width) 'face 'font-lock-string-face)))))
+           (propertize (mabbit--pad "none" width) 'face 'mabbit-count-zero))
+          (t (propertize (mabbit--pad p width) 'face 'font-lock-string-face)))))
 
-(defun rabbitmq--count-str (n)
+(defun mabbit--count-str (n)
   "Return the count N as text colored by size, without padding."
-  (propertize (rabbitmq--count n) 'face (rabbitmq--count-face n)))
+  (propertize (mabbit--count n) 'face (mabbit--count-face n)))
 
-(defun rabbitmq--level-face (fraction)
+(defun mabbit--level-face (fraction)
   "Return the face for how full something is, FRACTION from 0 to 1."
-  (cond ((>= fraction 0.9) 'rabbitmq-bad)
-        ((>= fraction 0.7) 'rabbitmq-warn)
-        (t 'rabbitmq-ok)))
+  (cond ((>= fraction 0.9) 'mabbit-bad)
+        ((>= fraction 0.7) 'mabbit-warn)
+        (t 'mabbit-ok)))
 
-(defun rabbitmq--bar (fraction width face)
+(defun mabbit--bar (fraction width face)
   "Return a WIDTH column bar filled to FRACTION (0 to 1) in FACE.
 Any non-zero fraction fills at least one cell, so small values stay visible."
   (let* ((f (max 0.0 (min 1.0 (float (or fraction 0)))))
          (n (if (> f 0) (max 1 (round (* f width))) 0)))
     (concat (propertize (make-string n ?━) 'face face)
-            (propertize (make-string (- width n) ?─) 'face 'rabbitmq-bar-empty))))
+            (propertize (make-string (- width n) ?─) 'face 'mabbit-bar-empty))))
 
 ;;;; Sparklines
 
-(defconst rabbitmq--spark-bars "▁▂▃▄▅▆▇█"
+(defconst mabbit--spark-bars "▁▂▃▄▅▆▇█"
   "Characters used to draw sparklines, lowest first.")
 
-(defun rabbitmq--sparkline (values)
+(defun mabbit--sparkline (values)
   "Return a sparkline string for the list of numbers VALUES.
 The scale runs from zero to the largest value, so a flat non-zero
 series is drawn as a flat line, and any non-zero value is visibly above
@@ -456,17 +456,17 @@ a zero one."
        (let ((i (cond ((or (<= v 0) (<= peak 0)) 0)
                       (t (max 1 (min 7 (floor (* 7.999 (/ v (float peak))))))))))
          ;; zero stays dim, so activity stands out from the baseline
-         (propertize (string (aref rabbitmq--spark-bars i))
-                     'face (if (= i 0) 'rabbitmq-bar-empty 'rabbitmq-spark))))
+         (propertize (string (aref mabbit--spark-bars i))
+                     'face (if (= i 0) 'mabbit-bar-empty 'mabbit-spark))))
      values "")))
 
-(defun rabbitmq--gauge-series (details)
+(defun mabbit--gauge-series (details)
   "Return the values of a gauge's DETAILS samples, oldest first.
 DETAILS is an alist such as the API's `messages_ready_details'."
   (mapcar (lambda (s) (alist-get 'sample s))
           (reverse (alist-get 'samples details))))
 
-(defun rabbitmq--rate-series (details)
+(defun mabbit--rate-series (details)
   "Return per-second rates derived from a counter's DETAILS samples.
 The API reports counters as running totals, newest sample first; the
 result has one value per interval, oldest first."
@@ -485,90 +485,90 @@ result has one value per interval, oldest first."
                         out)))
     (nreverse out)))
 
-(defun rabbitmq--spark-kv (label series formatter)
+(defun mabbit--spark-kv (label series formatter)
   "Insert a LABEL line drawing SERIES, with its peak shown by FORMATTER.
 Does nothing when SERIES is empty, e.g. when statistics are disabled."
   (when series
-    (rabbitmq--kv label
-                  (concat (rabbitmq--sparkline series)
-                          (rabbitmq--label
+    (mabbit--kv label
+                  (concat (mabbit--sparkline series)
+                          (mabbit--label
                            (format "   last 10 min, peak %s"
                                    (funcall formatter (apply #'max series))))))))
 
 ;;;; Parent mode
 
-(defvar-keymap rabbitmq-mode-map
+(defvar-keymap mabbit-mode-map
   :parent magit-section-mode-map
-  "g"   #'rabbitmq-refresh
-  "G"   #'rabbitmq-auto-refresh-mode
-  "RET" #'rabbitmq-visit
-  "?"   #'rabbitmq-dispatch
-  "m"   #'rabbitmq-queue-peek
-  "P"   #'rabbitmq-publish
-  "X"   #'rabbitmq-purge
-  "k"   #'rabbitmq-delete
-  "c"   #'rabbitmq-create-dispatch
-  "/"   #'rabbitmq-filter
-  "s"   #'rabbitmq-sort
-  "V"   #'rabbitmq-set-vhost
-  "C"   #'rabbitmq-switch-profile
-  "e"   #'rabbitmq-edit
-  "W"   #'rabbitmq-user-set-password
-  "R"   #'rabbitmq-restart-shovel
-  "v"   #'rabbitmq-views-dispatch)
+  "g"   #'mabbit-refresh
+  "G"   #'mabbit-auto-refresh-mode
+  "RET" #'mabbit-visit
+  "?"   #'mabbit-dispatch
+  "m"   #'mabbit-queue-peek
+  "P"   #'mabbit-publish
+  "X"   #'mabbit-purge
+  "k"   #'mabbit-delete
+  "c"   #'mabbit-create-dispatch
+  "/"   #'mabbit-filter
+  "s"   #'mabbit-sort
+  "V"   #'mabbit-set-vhost
+  "C"   #'mabbit-switch-profile
+  "e"   #'mabbit-edit
+  "W"   #'mabbit-user-set-password
+  "R"   #'mabbit-restart-shovel
+  "v"   #'mabbit-views-dispatch)
 
-(defun rabbitmq--header-line ()
+(defun mabbit--header-line ()
   "Return the header line: broker, URL, active filters and refresh state."
-  (let ((p rabbitmq--profile))
+  (let ((p mabbit--profile))
     (when p
       (concat
-       " " (rabbitmq--icon 'broker)
-       (propertize (car p) 'face 'rabbitmq-header)
-       (rabbitmq--label (format "  %s" (rabbitmq-api--prop p :url)))
-       (if (bound-and-true-p rabbitmq--vhost-filter)
-           (propertize (format "   vhost %s" rabbitmq--vhost-filter)
-                       'face 'rabbitmq-warn)
+       " " (mabbit--icon 'broker)
+       (propertize (car p) 'face 'mabbit-header)
+       (mabbit--label (format "  %s" (mabbit-api--prop p :url)))
+       (if (bound-and-true-p mabbit--vhost-filter)
+           (propertize (format "   vhost %s" mabbit--vhost-filter)
+                       'face 'mabbit-warn)
          "")
-       (if (bound-and-true-p rabbitmq--name-filter)
-           (propertize (format "   filter %s" rabbitmq--name-filter)
-                       'face 'rabbitmq-warn)
+       (if (bound-and-true-p mabbit--name-filter)
+           (propertize (format "   filter %s" mabbit--name-filter)
+                       'face 'mabbit-warn)
          "")
-       (if rabbitmq--last-refresh
-           (rabbitmq--label (format-time-string "   updated %H:%M:%S"
-                                                rabbitmq--last-refresh))
+       (if mabbit--last-refresh
+           (mabbit--label (format-time-string "   updated %H:%M:%S"
+                                                mabbit--last-refresh))
          "")
-       (if (bound-and-true-p rabbitmq-auto-refresh-mode)
-           (propertize (format "   auto %ss" rabbitmq-refresh-interval)
-                       'face 'rabbitmq-ok)
+       (if (bound-and-true-p mabbit-auto-refresh-mode)
+           (propertize (format "   auto %ss" mabbit-refresh-interval)
+                       'face 'mabbit-ok)
          "")))))
 
-(define-derived-mode rabbitmq-mode magit-section-mode "RabbitMQ"
-  "Parent mode of all rabbitmq.el buffers.
+(define-derived-mode mabbit-mode magit-section-mode "RabbitMQ"
+  "Parent mode of all mabbit.el buffers.
 
-\\{rabbitmq-mode-map}"
-  :group 'rabbitmq
-  (setq-local revert-buffer-function (lambda (&rest _) (rabbitmq-refresh)))
-  (setq header-line-format '(:eval (rabbitmq--header-line)))
-  (add-hook 'kill-buffer-hook #'rabbitmq--cancel-timer nil t))
+\\{mabbit-mode-map}"
+  :group 'mabbit
+  (setq-local revert-buffer-function (lambda (&rest _) (mabbit-refresh)))
+  (setq header-line-format '(:eval (mabbit--header-line)))
+  (add-hook 'kill-buffer-hook #'mabbit--cancel-timer nil t))
 
-(defun rabbitmq--make-buffer (name mode profile refresh)
+(defun mabbit--make-buffer (name mode profile refresh)
   "Return buffer NAME in MODE bound to PROFILE.
-REFRESH is stored as `rabbitmq--refresh-function'."
+REFRESH is stored as `mabbit--refresh-function'."
   (let ((buffer (get-buffer-create name)))
     (with-current-buffer buffer
       (unless (eq major-mode mode)
         (funcall mode))
-      (setq rabbitmq--profile profile
-            rabbitmq--refresh-function refresh))
+      (setq mabbit--profile profile
+            mabbit--refresh-function refresh))
     buffer))
 
-(defun rabbitmq--display (buffer)
+(defun mabbit--display (buffer)
   "Show BUFFER."
   (pop-to-buffer-same-window buffer))
 
 ;;;; Redraw
 
-(defun rabbitmq--redraw (fetch insert)
+(defun mabbit--redraw (fetch insert)
   "Replace this buffer's contents with fresh data.
 FETCH is called with no arguments and returns the data; INSERT is then
 called with that data inside the buffer to draw it.  API errors are
@@ -577,10 +577,10 @@ and section identity are preserved where possible."
   (let (data ok)
     (condition-case err
         (setq data (funcall fetch) ok t)
-      (rabbitmq-api-error
+      (mabbit-api-error
        (message "RabbitMQ: %s" (cadr err))))
     (when ok
-      (setq rabbitmq--last-refresh (current-time))
+      (setq mabbit--last-refresh (current-time))
       (let* ((inhibit-read-only t)
              (section (magit-current-section))
              (ident (and section (magit-section-ident section)))
@@ -590,7 +590,7 @@ and section identity are preserved where possible."
                              (get-buffer-window-list nil nil t))))
         (erase-buffer)
         (funcall insert data)
-        (rabbitmq--sync-visibility)
+        (mabbit--sync-visibility)
         (goto-char (point-min))
         (let ((target (and ident (magit-get-section ident))))
           (if target
@@ -603,7 +603,7 @@ and section identity are preserved where possible."
             (set-window-start (car s) (point)))
           (set-window-point (car s) (point)))))))
 
-(defun rabbitmq--sync-visibility ()
+(defun mabbit--sync-visibility ()
   "Make hidden-by-default sections really hidden.
 Sections inserted with the HIDE argument carry `hidden' = t but no
 invisibility overlay, so the first \\`TAB' would \"hide\" an already
@@ -615,22 +615,22 @@ visible body.  Apply the overlay so the flag and the display agree."
                   (not (eq s magit-root-section)))
          (magit-section-hide s))))))
 
-(defun rabbitmq-refresh ()
-  "Refetch and redraw the current rabbitmq.el buffer."
+(defun mabbit-refresh ()
+  "Refetch and redraw the current mabbit.el buffer."
   (interactive)
-  (unless rabbitmq--refresh-function
+  (unless mabbit--refresh-function
     (user-error "Nothing to refresh here"))
-  (funcall rabbitmq--refresh-function))
+  (funcall mabbit--refresh-function))
 
 ;;;; Auto refresh
 
-(defun rabbitmq--cancel-timer ()
+(defun mabbit--cancel-timer ()
   "Cancel this buffer's auto-refresh timer."
-  (when (timerp rabbitmq--auto-refresh-timer)
-    (cancel-timer rabbitmq--auto-refresh-timer))
-  (setq rabbitmq--auto-refresh-timer nil))
+  (when (timerp mabbit--auto-refresh-timer)
+    (cancel-timer mabbit--auto-refresh-timer))
+  (setq mabbit--auto-refresh-timer nil))
 
-(defun rabbitmq--auto-refresh (buffer)
+(defun mabbit--auto-refresh (buffer)
   "Refresh BUFFER if it is visible and Emacs is idle enough."
   (when (and (buffer-live-p buffer)
              (get-buffer-window buffer)
@@ -639,57 +639,57 @@ visible body.  Apply the overlay so the flag and the display agree."
     (with-current-buffer buffer
       (condition-case nil
           (let ((inhibit-message t))
-            (rabbitmq-refresh))
+            (mabbit-refresh))
         (error nil)))))
 
-(define-minor-mode rabbitmq-auto-refresh-mode
-  "Refresh this buffer every `rabbitmq-refresh-interval' seconds."
+(define-minor-mode mabbit-auto-refresh-mode
+  "Refresh this buffer every `mabbit-refresh-interval' seconds."
   :lighter " Auto"
-  (rabbitmq--cancel-timer)
-  (when rabbitmq-auto-refresh-mode
-    (setq rabbitmq--auto-refresh-timer
-          (run-with-timer rabbitmq-refresh-interval rabbitmq-refresh-interval
-                          #'rabbitmq--auto-refresh (current-buffer)))))
+  (mabbit--cancel-timer)
+  (when mabbit-auto-refresh-mode
+    (setq mabbit--auto-refresh-timer
+          (run-with-timer mabbit-refresh-interval mabbit-refresh-interval
+                          #'mabbit--auto-refresh (current-buffer)))))
 
 ;;;; Sections at point
 
-(defun rabbitmq--section-of (types)
+(defun mabbit--section-of (types)
   "Return the nearest section at or above point whose type is in TYPES."
   (let ((s (magit-current-section)))
     (while (and s (not (memq (oref s type) types)))
       (setq s (oref s parent)))
     s))
 
-(defun rabbitmq--thing-at-point ()
+(defun mabbit--thing-at-point ()
   "Return (TYPE . VALUE) for the actionable object at point, or nil."
-  (when-let ((s (rabbitmq--section-of '(rabbitmq-queue rabbitmq-exchange
-                                        rabbitmq-connection rabbitmq-binding
-                                        rabbitmq-policy rabbitmq-user
-                                        rabbitmq-permission rabbitmq-shovel
-                                        rabbitmq-fedlink))))
+  (when-let ((s (mabbit--section-of '(mabbit-queue mabbit-exchange
+                                                       mabbit-connection mabbit-binding
+                                                       mabbit-policy mabbit-user
+                                                       mabbit-permission mabbit-shovel
+                                                       mabbit-fedlink))))
     (cons (oref s type) (oref s value))))
 
-(defun rabbitmq--require-thing (type what)
+(defun mabbit--require-thing (type what)
   "Return the value of the TYPE object at point, or signal a `user-error'.
 WHAT is a noun for the error message."
-  (let ((thing (rabbitmq--thing-at-point)))
+  (let ((thing (mabbit--thing-at-point)))
     (if (and thing (eq (car thing) type))
         (cdr thing)
       (user-error "No %s at point" what))))
 
 ;;;; Confirmation
 
-(defun rabbitmq--confirm (verb noun name &optional detail)
+(defun mabbit--confirm (verb noun name &optional detail)
   "Ask before VERB-ing the NOUN called NAME; return non-nil to proceed.
 DETAIL is extra text shown in the prompt.  Honors
-`rabbitmq-confirm-destructive'."
+`mabbit-confirm-destructive'."
   (let ((what (format "%s %s `%s'%s" verb noun name
                       (if detail (format " (%s)" detail) ""))))
-    (pcase rabbitmq-confirm-destructive
+    (pcase mabbit-confirm-destructive
       ('nil t)
       ('yes (yes-or-no-p (concat what "? ")))
       (_ (string= (read-string (format "%s.  Type the name to confirm: " what))
                   name)))))
 
-(provide 'rabbitmq-ui)
-;;; rabbitmq-ui.el ends here
+(provide 'mabbit-ui)
+;;; mabbit-ui.el ends here
