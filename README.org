@@ -112,11 +112,11 @@ With several profiles you are asked which one to open; =C= switches later.
 
 For each profile, =:password= may be:
 
-| Value             | Meaning                                                         |
-|-------------------+-----------------------------------------------------------------|
-| a string          | The literal password (fine for a local test broker only)        |
-| a function        | Called with no arguments, returns the password                  |
-| omitted           | Looked up through =auth-source= by host, port and =:user=       |
+| Value      | Meaning                                                   |
+|------------+-----------------------------------------------------------|
+| a string   | The literal password (fine for a local test broker only)  |
+| a function | Called with no arguments, returns the password            |
+| omitted    | Looked up through =auth-source= by host, port and =:user= |
 
 When omitted and nothing is found, you are prompted once; the answer is cached
 for the session. =M-x rabbitmq-api-forget-passwords= clears the cache.
@@ -155,31 +155,31 @@ Press =v= in any mabbit.el buffer for the view menu.
 | Exchange | =RET= on an exchange | Incoming and outgoing bindings                                                           |
 | Policies | =rabbitmq-policies=  | Every policy with pattern, priority and JSON definition                                  |
 | Users    | =rabbitmq-users=     | Users, tags, per-vhost permissions; flags =guest= and passwordless users                 |
-| Links    | =mabbit-links=     | Shovels and federation links with state and last error                                   |
+| Links    | =mabbit-links=       | Shovels and federation links with state and last error                                   |
 
 URIs in the links view have embedded passwords hidden (=amqp://u:***@host=).
 
 * Key bindings
 
-| Key        | Action                                                          |
-|------------+-----------------------------------------------------------------|
-| =TAB=      | Toggle section (all magit-section keys work)                    |
-| =RET=      | Visit the queue, exchange or binding at point                   |
-| =g= / =G=  | Refresh / toggle auto refresh                                   |
-| =v=        | Switch view                                                     |
-| =m=        | Peek at messages (=C-u 20 m= for 20)                            |
-| =P=        | Publish to the queue or exchange at point                       |
-| =c=        | Create: queue, exchange, binding, policy, user, permissions     |
-| =e=        | Edit the policy, user tags or permissions at point              |
-| =W=        | Change the password of the user at point                        |
-| =R=        | Restart the dynamic shovel at point                             |
-| =X=        | Purge the queue at point                                        |
-| =k=        | Delete queue/exchange/binding/policy/user, revoke, close connection |
-| =/=        | Filter names by regexp (status buffer)                          |
-| =s=        | Sort queues (name, messages, ready, unacked, consumers, memory) |
-| =V=        | Restrict the status buffer to one vhost                         |
-| =C=        | Switch broker profile                                           |
-| =?=        | Command menu                                                    |
+| Key       | Action                                                              |
+|-----------+---------------------------------------------------------------------|
+| =TAB=     | Toggle section (all magit-section keys work)                        |
+| =RET=     | Visit the queue, exchange or binding at point                       |
+| =g= / =G= | Refresh / toggle auto refresh                                       |
+| =v=       | Switch view                                                         |
+| =m=       | Peek at messages (=C-u 20 m= for 20)                                |
+| =P=       | Publish to the queue or exchange at point                           |
+| =c=       | Create: queue, exchange, binding, policy, user, permissions         |
+| =e=       | Edit the policy, user tags or permissions at point                  |
+| =W=       | Change the password of the user at point                            |
+| =R=       | Restart the dynamic shovel at point                                 |
+| =X=       | Purge the queue at point                                            |
+| =k=       | Delete queue/exchange/binding/policy/user, revoke, close connection |
+| =/=       | Filter names by regexp (status buffer)                              |
+| =s=       | Sort queues (name, messages, ready, unacked, consumers, memory)     |
+| =V=       | Restrict the status buffer to one vhost                             |
+| =C=       | Switch broker profile                                               |
+| =?=       | Command menu                                                        |
 
 * Working with objects
 
@@ -289,11 +289,11 @@ Customize faces with =M-x customize-group RET rabbitmq=. Useful ones:
 |--------------------------------------------------+-------------------------------------------------------|
 | =rabbitmq-profiles=                              | Broker profiles (=:url :user :password=)              |
 | =rabbitmq-api-timeout=                           | HTTP timeout in seconds                               |
-| =rabbitmq-refresh-interval=                        | Seconds between auto refreshes                        |
+| =rabbitmq-refresh-interval=                      | Seconds between auto refreshes                        |
 | =rabbitmq-peek-count=                            | Default number of messages to peek                    |
 | =rabbitmq-confirm-destructive=                   | =name=, =yes= or nil                                  |
 | =rabbitmq-hide-system-exchanges=                 | Collapse default and =amq.*= exchanges into one group |
-| =rabbitmq-icons=                                   | =auto=, =nerd-icons=, =unicode=, nil                  |
+| =rabbitmq-icons=                                 | =auto=, =nerd-icons=, =unicode=, nil                  |
 | =rabbitmq-icon-faces=                            | Colour per icon                                       |
 | =rabbitmq-count-high=, =rabbitmq-count-critical= | Count thresholds                                      |
 | =rabbitmq-show-bars=                             | Backlog and memory bars                               |
@@ -342,16 +342,16 @@ emacs -Q --batch -L . --eval '(setq byte-compile-error-on-warn t)' \
 
 ** Layout
 
-| File                | Contents                                           |
-|---------------------+----------------------------------------------------|
-| =mabbit-api.el=     | HTTP client, profiles, passwords                   |
-| =mabbit-ui.el=      | Shared UI: modes, faces, icons, sparklines, redraw |
-| =mabbit-views.el=   | Queue and exchange views, messages, publishing     |
-| =mabbit-admin.el=   | Policies, users, permissions                       |
+| File              | Contents                                           |
+|-------------------+----------------------------------------------------|
+| =mabbit-api.el=   | HTTP client, profiles, passwords                   |
+| =mabbit-ui.el=    | Shared UI: modes, faces, icons, sparklines, redraw |
+| =mabbit-views.el= | Queue and exchange views, messages, publishing     |
+| =mabbit-admin.el= | Policies, users, permissions                       |
 | =mabbit-links.el= | Shovels and federation                             |
-| =mabbit-evil.el=    | Evil bindings                                      |
-| =mabbit.el=         | Status buffer, menus, entry points                 |
-| =mabbit-tests.el=   | ERT tests                                          |
+| =mabbit-evil.el=  | Evil bindings                                      |
+| =mabbit.el=       | Status buffer, menus, entry points                 |
+| =mabbit-tests.el= | ERT tests                                          |
 
 Issues and pull requests are welcome.
 
