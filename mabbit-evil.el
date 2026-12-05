@@ -36,7 +36,7 @@
 ;;; Code:
 
 (require 'evil)
-(require 'rabbitmq)
+(require 'mabbit)
 
 (defcustom rabbitmq-evil-initial-state 'motion
   "Evil state in which rabbitmq.el buffers start.
@@ -94,5 +94,5 @@ Keys are in `kbd' syntax.  They apply in Motion and Normal state.")
 
 (rabbitmq-evil-setup)
 
-(provide 'rabbitmq-evil)
+(provide 'mabbit-evil)
 ;;; mabbit-evil.el ends here

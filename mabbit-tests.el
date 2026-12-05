@@ -9,7 +9,7 @@
 
 (require 'ert)
 (require 'cl-lib)
-(require 'rabbitmq)
+(require 'mabbit)
 
 ;; Row text is asserted exactly, so icons are off except in the visual tests.
 (setq rabbitmq-icons nil)

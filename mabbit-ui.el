@@ -19,7 +19,7 @@
 (require 'cl-lib)
 (require 'subr-x)
 (require 'magit-section)
-(require 'rabbitmq-api)
+(require 'mabbit-api)
 
 ;; Commands bound in `mabbit-mode-map' but defined in later files.
 (declare-function rabbitmq-visit "rabbitmq-views")
@@ -691,5 +691,5 @@ DETAIL is extra text shown in the prompt.  Honors
       (_ (string= (read-string (format "%s.  Type the name to confirm: " what))
                   name)))))
 
-(provide 'rabbitmq-ui)
+(provide 'mabbit-ui)
 ;;; mabbit-ui.el ends here

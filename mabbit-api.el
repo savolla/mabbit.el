@@ -533,5 +533,5 @@ Needs the `rabbitmq_federation_management' plugin."
 Management plugins that are not enabled answer this way."
   (and (stringp (cadr err)) (string-prefix-p "HTTP 404" (cadr err))))
 
-(provide 'rabbitmq-api)
+(provide 'mabbit-api)
 ;;; mabbit-api.el ends here
