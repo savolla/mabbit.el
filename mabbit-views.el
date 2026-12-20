@@ -473,9 +473,11 @@ IDENT is (VHOST SOURCE DEST-TYPE DEST PROPERTIES-KEY)."
          (profile mabbit--profile))
     (when (mabbit--confirm "Purge" "queue" (cdr ident)
                              (mabbit--queue-depth-text profile ident))
-      (mabbit-api-purge-queue profile (car ident) (cdr ident))
-      (message "Purged queue %s" (cdr ident))
-      (mabbit--after-change))))
+      (condition-case err
+          (progn (mabbit-api-purge-queue profile (car ident) (cdr ident))
+                 (message "Purged queue %s" (cdr ident))
+                 (mabbit--after-change))
+        (mabbit-api-error (user-error "Failed: %s" (cadr err)))))))
 
 (defun mabbit--delete-queue (profile ident)
   "Delete queue IDENT on PROFILE after confirmation."
