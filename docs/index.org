@@ -1,0 +1,49 @@
+#+TITLE: mabbit.el documentation
+#+SUBTITLE: A Magit-style RabbitMQ client for Emacs
+#+OPTIONS: toc:2 num:nil ^:nil
+
+Documentation for mabbit.el, beyond what the [[file:../README.org][README]] covers as a
+quick overview. Start with the [[#which-document-should-i-read][reading order]] below.
+
+* Which document should I read?
+:PROPERTIES:
+:CUSTOM_ID: which-document-should-i-read
+:END:
+
+| If you want to...                                  | Read                                        |
+|---------------------------------------------------+---------------------------------------------|
+| Install mabbit.el and connect to a broker         | [[file:getting-started.org][Getting started]]                        |
+| Learn the views, keys and everyday workflows      | [[file:user-guide.org][User guide]]                              |
+| Set up profiles, passwords, options and faces     | [[file:configuration.org][Configuration]]                          |
+| Look up a command, key binding or broker quirk    | [[file:reference.org][Reference]]                              |
+| Diagnose an error or unexpected behaviour         | [[file:troubleshooting.org][Troubleshooting]]                       |
+
+* Conventions used in these documents
+
+- =Monospace= marks keys, commands, variables and file names.
+- "The status buffer" means the buffer =M-x mabbit= opens; every other
+  mabbit.el buffer is a *view* (queue, exchange, policies, users, links,
+  messages, compose).
+- Destructive actions (delete, purge, revoke, close) are confirmed according
+  to =mabbit-confirm-destructive=; see [[file:user-guide.org][User guide]].
+
+* Keeping these documents up to date
+
+Every change to user-visible behaviour — new or changed commands, key
+bindings, options, faces, views, or broker requirements — must update the
+matching document in the same pull request:
+
+- new option or face → [[file:configuration.org][Configuration]]
+- new command or key binding → [[file:reference.org][Reference]] (and =README.org= when
+  the quick overview changes)
+- new workflow or view → [[file:user-guide.org][User guide]]
+- new failure mode → [[file:troubleshooting.org][Troubleshooting]]
+- installation or requirement changes → [[file:getting-started.org][Getting started]]
+
+The README stays the concise overview; these files are the detailed reference.
+When the two disagree, the source code wins — and the disagreement is a bug
+worth fixing.
+
+* License
+
+GPL-3.0-or-later, like Emacs and the rest of the repository.

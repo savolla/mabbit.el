@@ -1,0 +1,139 @@
+#+TITLE: Getting started with mabbit.el
+#+OPTIONS: toc:2 num:nil ^:nil
+
+[[file:index.org][Documentation index]] · [[file:user-guide.org][User guide]] · [[file:configuration.org][Configuration]]
+
+mabbit.el is a Magit-style client for RabbitMQ. It talks to the broker's
+*management plugin* HTTP API and renders queues, exchanges, bindings,
+policies, users, permissions, shovels and federation links as collapsible
+buffers you navigate with =TAB= and =RET=, like Magit's status buffer.
+
+* Requirements
+
+** Emacs and packages
+
+- Emacs 29.1 or newer.
+- =magit-section= 4.0+ and =transient= 0.7+ (GNU ELPA / MELPA). =transient=
+  also pulls in =compat= and =cond-let=, which your package manager installs
+  automatically.
+- Optional: [[https://github.com/emacs-evil/evil][evil]] for Vim-style bindings, and
+  [[https://github.com/rainstormstudio/nerd-icons.el][nerd-icons]] for nicer icons (a Unicode
+  fallback is built in).
+
+** RabbitMQ broker
+
+The broker must run the *management plugin*:
+
+#+begin_src sh
+rabbitmq-plugins enable rabbitmq_management
+#+end_src
+
+It is usually enabled already (it is what serves the web UI on port 15672).
+For the links view (shovels and federation) you additionally need
+=rabbitmq_shovel_management= and =rabbitmq_federation_management=; without
+them that view says so instead of failing.
+
+Tested against RabbitMQ 3.12 with Emacs 29.3 and magit-section 4.
+
+* Installation
+
+** use-package with a local checkout
+
+#+begin_src elisp
+(use-package mabbit
+  :load-path "~/src/mabbit.el"
+  :commands (mabbit))
+#+end_src
+
+** Emacs 29+ with =package-vc=
+
+#+begin_src elisp
+(use-package mabbit
+  :vc (:url "https://github.com/savolla/mabbit.el" :rev :newest)
+  :commands (mabbit))
+#+end_src
+
+** straight.el
+
+#+begin_src elisp
+(straight-use-package
+ '(mabbit :type git :host github :repo "savolla/mabbit.el"))
+#+end_src
+
+** Elpaca
+
+#+begin_src elisp
+(use-package mabbit
+  :ensure (:host github :repo "savolla/mabbit.el")
+  :commands (mabbit))
+#+end_src
+
+** Manual
+
+Clone the repository, add it to =load-path= and =(require 'mabbit)=.
+
+* Your first profile
+
+Define at least one broker profile in =mabbit-profiles=, then run
+=M-x mabbit=:
+
+#+begin_src elisp
+(setq mabbit-profiles
+      '(("local" :url "http://localhost:15672" :user "guest"
+         :password "guest")))
+#+end_src
+
+A literal password is fine for a local test broker; for anything else read
+[[file:configuration.org][Configuration]] — passwords can come from =auth-source=,
+a function, or an interactive prompt.
+
+With exactly one profile, =M-x mabbit= opens it directly. With several you
+are asked which one; later you can switch with =C= inside any mabbit buffer.
+
+* Opening the status buffer
+
+=M-x mabbit= connects, fetches the cluster overview, nodes, queues,
+exchanges and connections, and shows them as sections:
+
+- the *Broker* header section: RabbitMQ and Erlang versions, object and
+  message totals, publish/deliver rates and ten-minute sparklines;
+- *Nodes*: uptime, memory and disk usage, and any active alarm;
+- *Queues*: name, type, state, ready/unacked counts, consumers and a
+  backlog bar, sortable and filterable;
+- *Exchanges*: user-defined ones, plus a collapsed group for the built-in
+  =amq.*= and default exchanges;
+- *Connections*: collapsed by default.
+
+Navigate with the usual magit-section keys: =TAB= toggles a section,
+=RET= visits the queue or exchange at point, =n= and =p= move between
+sections. =g= refreshes, =G= toggles auto refresh, and =?= opens the
+command menu with everything else.
+
+* Quick tour
+
+A five-minute tour of the most common actions, all from the status buffer:
+
+1. Fold and unfold sections with =TAB= until the layout feels right;
+   =RET= on a queue opens its detail view (bindings, consumers, depth
+   history).
+2. Press =m= on a queue to peek at its first messages (payload with JSON
+   highlighting, properties, headers). Note the side effect described in
+   the [[file:user-guide.org#peeking-at-messages][User guide]] — peeked messages are requeued and
+   marked =redelivered=.
+3. Press =P= to open the compose buffer and publish a message; =C-c C-c=
+   sends it.
+4. Press =/= to filter queue, exchange and connection names by regexp,
+   =s= to sort queues (for example by =messages= or =memory=), and =V= to
+   restrict everything to one vhost.
+5. Press =v= for the view menu: policies, users and permissions, and the
+   shovels/federation links view.
+
+* Where to go next
+
+- [[file:user-guide.org][User guide]] — every view and workflow in detail.
+- [[file:configuration.org][Configuration]] — profiles, password handling, all options,
+  faces and icons, evil setup.
+- [[file:reference.org][Reference]] — complete key binding and command tables, broker
+  quirks worth knowing.
+- [[file:troubleshooting.org][Troubleshooting]] — connection errors, missing sparklines,
+  slow status buffers on large brokers.

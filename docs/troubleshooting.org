@@ -1,0 +1,183 @@
+#+TITLE: Troubleshooting
+#+OPTIONS: toc:2 num:nil ^:nil
+
+[[file:index.org][Documentation index]] · [[file:reference.org][Reference]] · [[file:configuration.org][Configuration]]
+
+The errors mabbit.el can show, what they mean, and what to do about them.
+
+* Connection problems
+
+** "Cannot connect to http://..."
+
+The broker could not be reached at all: it is down, the URL or port in
+=:url= is wrong, or a firewall/proxy blocks it. Check with
+
+#+begin_src sh
+curl -u user:password http://localhost:15672/api/overview
+#+end_src
+
+If curl works but mabbit.el does not, compare the =:url= in the profile
+with what you typed into curl (scheme, host, port, trailing slash all
+matter — a trailing slash is fine, it is stripped).
+
+** "No response from ..." / timeouts
+
+The broker accepted the connection but did not answer within
+=mabbit-api-timeout= seconds (default 15). Usually an overloaded broker or
+a proxy that stalls; raise the timeout for slow management endpoints:
+
+#+begin_src elisp
+(setq mabbit-api-timeout 30)
+#+end_src
+
+** A refresh fails but the buffer keeps its contents
+
+By design: background refresh errors are reported as =RabbitMQ: ...= in
+the echo area and leave the last good contents on screen. Press =g= once
+the broker is reachable again; nothing was lost.
+
+* Authentication problems
+
+** HTTP 401
+
+Bad user or password. Two things to check:
+
+1. The credentials really work: =curl -u user:password http://host:15672/api/whoami=.
+2. The *session cache* is not holding a stale password. Passwords obtained
+   this session are cached; if you changed the password on the broker
+   meanwhile, run =M-x mabbit-api-forget-passwords= and try again.
+
+** The password prompt appears even though =auth-source= should have it
+
+The auth-source lookup uses the *host, port and user from =:url=* — the
+management port (15672/15671 or your explicit port), not the AMQP port
+5672. An =authinfo= entry stored for a different port or user will not be
+found. Match the entry to the URL, or give =:password= as a function for
+full control (see [[file:configuration.org#passwords][Configuration]]).
+
+** HTTP 403
+
+Authenticated, but not allowed: the user lacks permissions for the
+operation (for example writing policies, or reading another vhost's
+queues). Check the user's tags (=administrator=, =management=,
+=policymaker=...) and per-vhost permissions in the users view.
+
+* Missing features and empty sections
+
+** "(plugin rabbitmq_shovel_management is not enabled)"
+
+Enable the plugin on the broker:
+
+#+begin_src sh
+rabbitmq-plugins enable rabbitmq_shovel_management rabbitmq_federation_management
+#+end_src
+
+The links view degrades gracefully: each missing plugin shows its own
+note instead of failing the whole view. Other HTTP 404s from a missing or
+old management plugin surface as =Failed: HTTP 404= on the command that
+triggered them.
+
+** No sparklines, or flat ones
+
+Sparklines need the broker's sample history: mabbit.el asks for ten
+minutes in 30-second steps, which the broker only honours when those ages
+appear in its =sample_retention_policies= (the default does). If your
+broker was configured with different retention, or statistics are
+disabled, the lines are simply omitted. Per-queue message *rates* are
+never charted because the default =basic= statistics mode reports zero —
+that is expected, not a bug.
+
+** Built-in exchanges are grouped away
+
+With =mabbit-hide-system-exchanges= non-nil (the default), the default
+and =amq.*= exchanges live in a collapsed "Built-in exchanges" section.
+Unfold it, or set the option to nil to list everything inline.
+
+* Performance
+
+** The status buffer is slow on a large broker
+
+Every refresh fetches all queues, exchanges and connections. On brokers
+with tens of thousands of queues:
+
+- restrict to a vhost with =V= (or set =:vhost= in the profile so it opens
+  restricted);
+- raise =mabbit-refresh-interval=;
+- use =/= to filter what is *shown* — note the filter is client-side, it
+  reduces rendering, not fetching.
+
+** Emacs freezes briefly during operations
+
+HTTP is synchronous (=url-retrieve-synchronously=): a slow endpoint blocks
+until it answers or =mabbit-api-timeout= expires. Long pauses usually mean
+the broker is slow to answer, not that mabbit.el is stuck.
+
+* Object behaviour that surprises people
+
+** Peeked messages show as =redelivered=
+
+Expected. The management API fetches and requeues; the redelivered flag
+and delivery count are side effects of peeking (see
+[[file:reference.org#peeking-has-side-effects][Reference]]).
+
+** Changing a user's tags seemed to reset their password — or not
+
+mabbit.el re-sends the existing password hash with every tags update, so
+the password survives. If you updated tags through the API or another
+tool with a bare =PUT=, the password *was* erased; set it again with =W=.
+
+** Deleting a user is refused
+
+mabbit.el refuses to delete the account your own profile signs in with —
+a self-preservation guard, not an API limit. Sign in as a different admin
+to delete that account.
+
+** A policy "no longer exists" when editing
+
+The policy was deleted on the broker (or by someone else) between when you
+listed it and when you edited it. The buffer is stale; press =g= and
+re-open.
+
+** "Built-in exchange ... cannot be deleted"
+
+The =amq.*= and default exchanges cannot be deleted, period — the
+management API refuses too. mabbit.el stops before the confirmation
+prompt.
+
+** Purging removes messages but the count looks unchanged
+
+=Purge= removes *ready* messages; unacked messages (in flight with
+consumers) stay until they are acked or the channels close. Refresh and
+check the unacked column.
+
+* Rendering problems
+
+** Icons look like boxes or missing glyphs
+
+The Unicode fallback glyphs need a font with the ranges; nerd-icons needs
+its font installed. Either run =M-x nerd-icons-install-fonts= once and use
+a graphical frame, or set =mabbit-icons= to =unicode= (smaller symbol set)
+or =nil= (no icons at all).
+
+** Colours look wrong in =term=
+
+Faces inherit from =font-lock-*= and the standard theme faces, so a
+256-colour or GUI theme may not map cleanly in a terminal. Adjust the
+=mabbit= faces for your =term= setup, or turn icons off with
+=mabbit-icons= = nil.
+
+** Everything is dim / thresholds seem off
+
+Counts turn amber at =mabbit-count-high= (1000) and red at
+=mabbit-count-critical= (100000) by default; on a broker with huge counts
+everything may look alarming. Tune both variables to your scale.
+
+* Getting more information
+
+- The echo area carries every error; =M-x toggle-debug-on-error= turns
+  Lisp errors into backtraces worth reporting.
+- =C-h v mabbit-profiles= shows the profiles in effect, including
+  whatever your package manager or init file set.
+- When reporting an issue, include the Emacs version, the mabbit.el
+  commit, the RabbitMQ and Erlang versions (the status buffer header
+  shows them) and the exact error text.

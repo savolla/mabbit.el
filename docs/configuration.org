@@ -1,0 +1,217 @@
+#+TITLE: Configuration
+#+OPTIONS: toc:2 num:nil ^:nil
+
+[[file:index.org][Documentation index]] · [[file:user-guide.org][User guide]] · [[file:reference.org][Reference]]
+
+Everything below lives in the =mabbit= customization group (=M-x
+customize-group RET mabbit=) unless noted otherwise.
+
+* Broker profiles
+
+Profiles are the heart of the configuration: =mabbit-profiles= is a list
+of =(NAME . PLIST)= cells, and every buffer talks to the profile it was
+opened with.
+
+| Key        | Meaning |
+|------------+---------|
+| =:url=     | Base URL of the management listener, including port (required) |
+| =:user=    | User name to authenticate as (required) |
+| =:password=| A string, or a function returning one (see below) |
+| =:vhost=   | Optional default vhost; seeds the status buffer's vhost filter |
+
+#+begin_src elisp
+(setq mabbit-profiles
+      '(("prod"  :url "https://mq.example.com:15671" :user "ops"
+         :vhost "orders")
+        ("local" :url "http://localhost:15672" :user "guest"
+         :password "guest")))
+#+end_src
+
+With several profiles, =M-x mabbit= asks which one to open; =C= switches
+later. A single-profile setup opens without asking.
+
+** Passwords
+:PROPERTIES:
+:CUSTOM_ID: passwords
+:END:
+
+For each profile, =:password= may be:
+
+| Value      | Meaning |
+|------------+---------|
+| a string   | The literal password — fine for a local test broker, but it sits in your init file in plain text |
+| a function | Called with no arguments, returns the password |
+| omitted    | Resolution order below |
+
+When omitted, mabbit.el resolves the password in this order:
+
+1. the *session cache* — a password obtained earlier this session is
+   reused (=M-x mabbit-api-forget-passwords= clears the cache);
+2. *auth-source*, searched by the host, port and user from =:url=;
+3. an interactive =read-passwd= prompt, whose answer is cached for the
+   session.
+
+A =~/.authinfo.gpg= entry:
+
+#+begin_example
+machine mq.example.com port 15671 login ops password s3cret
+#+end_example
+
+Using =pass= through =auth-source-pass=:
+
+#+begin_src elisp
+(auth-source-pass-enable)
+#+end_src
+
+#+begin_src sh
+pass insert mq.example.com   # first line the password, add "user: ops"
+#+end_src
+
+Or give a function for full control:
+
+#+begin_src elisp
+("prod" :url "https://mq.example.com:15671" :user "ops"
+        :password (lambda () (string-trim (shell-command-to-string
+                                           "pass show mq/prod"))))
+#+end_src
+
+Note that the auth-source lookup uses the *management* port from =:url=
+(443 for https, 80 for http, or the explicit port), so an =authinfo= entry
+stored for the AMQP port 5672 will not be found.
+
+** Security notes
+
+- Authentication is HTTP Basic: credentials travel with every request. Use
+  HTTPS (=https://...:15671=) for any broker you do not control.
+- A literal =:password= string is visible to anything that reads your init
+  file; prefer =auth-source= or a function.
+- Password hashes are never fetched for display and never shown; the only
+  time mabbit.el reads a hash is to send it back unchanged when updating
+  user tags (see [[file:reference.org#broker-quirks][Reference]]).
+
+* Options
+
+| Variable | Default | Purpose |
+|----------+---------+---------|
+| =mabbit-profiles= | one =local= profile | Broker profiles, as above |
+| =mabbit-api-timeout= | =15= | Seconds to wait for the management API before giving up |
+| =mabbit-refresh-interval= | =5= | Seconds between auto refreshes |
+| =mabbit-peek-count= | =10= | Default number of messages fetched by =m=; a prefix argument overrides |
+| =mabbit-confirm-destructive= | =name= | =name= (type the object's name), =yes=, or =nil= (no confirmation) |
+| =mabbit-hide-system-exchanges= | =t= | Put the default and =amq.*= exchanges in one collapsed group |
+| =mabbit-icons= | =auto= | Icon style: =auto=, =nerd-icons=, =unicode= or =nil= |
+| =mabbit-icon-faces= | see source | Face used per icon kind |
+| =mabbit-count-high= | =1000= | Counts at or above this are drawn amber |
+| =mabbit-count-critical= | =100000= | Counts at or above this are drawn red and bold |
+| =mabbit-show-bars= | =t= | Inline backlog and node-memory bars |
+| =mabbit-evil-initial-state= | =motion= | Evil state mabbit buffers start in (=motion=, =normal=, =emacs=) |
+| =mabbit-evil-auto-setup= | =t= | Load the evil integration automatically when evil is present |
+
+A complete =use-package= block covering the usual tweaks:
+
+#+begin_src elisp
+(use-package mabbit
+  :commands (mabbit)
+  :custom
+  (mabbit-profiles
+   '(("local" :url "http://localhost:15672" :user "guest" :password "guest")
+     ("prod"  :url "https://mq.example.com:15671" :user "ops")))
+  (mabbit-refresh-interval 10)
+  (mabbit-peek-count 20)
+  (mabbit-icons 'auto)
+  (mabbit-confirm-destructive 'name))
+#+end_src
+
+* Appearance
+
+Everything is drawn with faces inheriting from standard Emacs faces
+(=font-lock-*=, =success=, =warning=, =error=, =shadow=), so the buffers
+follow your theme, light or dark. Customize the group to restyle.
+
+** Icons
+
+One icon per object kind, with separate glyphs for classic, quorum and
+stream queues and for each exchange type. =mabbit-icons= decides the
+style:
+
+- =auto= (default): nerd-icons when installed *and* the frame is
+  graphical, plain Unicode symbols otherwise. Run
+  =M-x nerd-icons-install-fonts= once for the former.
+- =nerd-icons=: insist on nerd-icons (falls back to Unicode when missing).
+- =unicode=: always Unicode symbols, no nerd-icons dependency.
+- =nil=: draw no icons at all (useful in =term= or for scripting).
+
+Each kind's colour comes from =mabbit-icon-faces=, an alist of
+=(KIND . FACE)= — for example =(admin . warning)= colours the administrator
+shield. Override individual entries to recolour.
+
+** Counts, bars and sparklines
+
+- Message and object counts are compacted (=12k=, =1.5M=), dimmed at zero,
+  amber at =mabbit-count-high= and red at =mabbit-count-critical=.
+- Backlog bars are scaled to the busiest queue currently listed; a node's
+  memory bar goes amber at 70% and red at 90% full. =mabbit-show-bars=
+  disables both.
+- Sparklines cover the last ten minutes in 30-second steps — what the
+  broker keeps by default. Zero samples are drawn dim so activity stands
+  out from the baseline.
+
+** Faces
+
+| Face | Used for |
+|------+----------|
+| =mabbit-header= | The broker name in the status header and header line |
+| =mabbit-name= | Queue, exchange, user, node names |
+| =mabbit-label= | Labels and de-emphasised text |
+| =mabbit-ok= / =mabbit-warn= / =mabbit-bad= | Healthy / attention / failed states, alarms |
+| =mabbit-count-zero= / =mabbit-count-high= / =mabbit-count-critical= | Count thresholds |
+| =mabbit-type-classic= / =mabbit-type-quorum= / =mabbit-type-stream= | Queue types |
+| =mabbit-xtype-direct= / =-topic= / =-fanout= / =-headers= | Exchange types |
+| =mabbit-spark= / =mabbit-bar-empty= | Sparkline and bar fills |
+
+** Header line
+
+The header line of every mabbit buffer shows broker, URL, active vhost or
+name filter (in warning colour), last refresh time and the auto-refresh
+state. It is rebuilt on every redraw; there is no option to hide it, but
+setting =header-line-format= buffer-locally overrides it.
+
+* Evil
+:PROPERTIES:
+:CUSTOM_ID: evil
+:END:
+
+When evil is present, =mabbit-evil.el= loads itself (in either load
+order), starts every mabbit.el buffer in *Motion* state and installs the
+bindings from =mabbit-evil-bindings=. Movement and search (=j k gg G / n N
+w C-d= ...) are left exactly as evil defines them; the view buffers are
+read-only, so nothing fights your muscle memory. The compose buffer starts
+in Insert state.
+
+The full binding table is in the [[file:reference.org#evil-bindings][Reference]].
+
+Options:
+
+- =mabbit-evil-initial-state=: =motion= (default), =normal=, or =emacs=
+  for plain Emacs keys inside mabbit buffers.
+- =mabbit-evil-auto-setup=: set to nil *before* loading mabbit.el to skip
+  the integration entirely, or load =mabbit-evil= yourself.
+- =mabbit-evil-bindings=: the key table, an alist of =(KEY . COMMAND)= in
+  =kbd= syntax. Edit it and run =M-x mabbit-evil-setup=, or bind over it:
+
+  #+begin_src elisp
+  (evil-define-key 'motion mabbit-mode-map (kbd "gx") #'mabbit-delete)
+  #+end_src
+
+The keys these buffers override (and only these buffers): =e=, =?=, =c=,
+=x=, =X=, =R=, =q=, =RET=, =TAB= and the =g= prefix keys =ga gf gh gj gk gp
+gP gr gs gv gV gw gC=. Everything else, including =/=, =n= and =N=, stays
+evil's.
+
+* Related commands
+
+| Command | Purpose |
+|---------+---------|
+| =M-x mabbit-api-forget-passwords= | Clear the session password cache |
+| =M-x mabbit-evil-setup= | Re-install evil states and bindings after editing =mabbit-evil-bindings= |
+| =M-x customize-group RET mabbit= | The full customization buffer |
