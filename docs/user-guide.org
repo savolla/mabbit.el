@@ -1,0 +1,252 @@
+#+TITLE: User guide
+#+OPTIONS: toc:2 num:nil ^:nil
+
+[[file:index.org][Documentation index]] · [[file:getting-started.org][Getting started]] · [[file:reference.org][Reference]]
+
+This guide walks through every view and workflow in mabbit.el. Key tables
+are in the [[file:reference.org][Reference]]; this document explains what the
+commands do and when to use them.
+
+* Core concepts
+
+** Buffers are sections
+
+Every mabbit.el buffer is built from =magit-section=: collapsible headings
+you fold and unfold with =TAB= (and the rest of the magit-section key set:
+=n= and =p= between sections, and friends). Point always
+"belongs" to an object — the nearest section at or above point whose type
+is actionable (queue, exchange, binding, policy, user, permission,
+connection, shovel, federation link). Commands like =k= (delete) act on
+that object and tell you when there is nothing to act on.
+
+Object identity includes the vhost: the same queue name in two vhosts is
+two different objects, and commands operate on the one under point.
+
+** Profiles
+
+Each buffer talks to exactly one broker, described by a *profile* from
+=mabbit-profiles=. =C= (=mabbit-switch-profile=) opens another broker's
+status buffer; the profile name is always shown in the header line together
+with the URL, active filters, last refresh time and auto-refresh state.
+
+** Refreshing
+
+- =g= (=mabbit-refresh=) refetches and redraws the current buffer. Point,
+  scroll position and the section you were on are preserved across the
+  redraw.
+- =G= toggles =mabbit-auto-refresh-mode=: a per-buffer timer refreshing
+  every =mabbit-refresh-interval= seconds (default 5). It skips a tick
+  while the minibuffer is active or input is pending, so it never fights
+  your typing, and it only refreshes buffers that are displayed.
+- If a refresh fails (broker unreachable, 5xx), the old contents stay and
+  the error is reported in the echo area — a transient outage does not
+  blank your screen.
+- =revert-buffer= is bound to a refresh, so =revert-buffer= works as you
+  would expect.
+
+** The header line
+
+Every mabbit buffer shows: broker name and URL, the active vhost filter
+(and name filter, if set, in warning colour), the time of the last
+successful refresh, and the auto-refresh interval when on.
+
+* Views
+
+Press =v= in any mabbit.el buffer for the view menu, or call the commands
+directly:
+
+| View     | Command           | Buffer pattern              | Shows |
+|----------+-------------------+-----------------------------+-------|
+| Status   | =mabbit=          | =*mabbit: PROFILE*=          | Cluster overview, nodes, queues, exchanges, connections |
+| Queue    | =RET= on a queue  | =*mabbit-queue: ...*=        | One queue: state, depth sparklines, bindings, consumers |
+| Exchange | =RET= on exchange | =*mabbit-exchange: ...*=     | One exchange: type, flags, incoming/outgoing bindings |
+| Messages | =m= on a queue    | =*mabbit-messages: ...*=     | Peeked messages of a queue |
+| Policies | =mabbit-policies= | =*mabbit-policies: PROFILE*= | Every policy: pattern, applies-to, priority, JSON definition |
+| Users    | =mabbit-users=    | =*mabbit-users: PROFILE*=    | Users, tags, per-vhost permissions |
+| Links    | =mabbit-links=    | =*mabbit-links: PROFILE*=    | Shovels and federation links |
+
+All of them accept a profile prefix argument when called interactively from
+outside a mabbit buffer (=M-x mabbit-policies= asks for a profile when
+several are configured and none is current).
+
+** The status buffer
+
+The landing view: broker header with sparklines, nodes with memory/disk
+bars and alarms, the queue table, exchanges, and connections (collapsed by
+default — the first =TAB= unfolds it properly).
+
+Three buffer-local lenses shape what it shows:
+
+- *Vhost filter* (=V=, =mabbit-set-vhost=): restricts queues, exchanges and
+  connections to one vhost, or back to all. A profile's optional =:vhost=
+  seeds this on first open. On large brokers this is the main performance
+  lever.
+- *Name filter* (=/=, =mabbit-filter=): a regexp that queue, exchange and
+  connection names must match. Empty input clears it.
+- *Queue sort* (=s=, =mabbit-sort=): one of =name= (ascending), or
+  =messages=, =ready=, =unacked=, =consumers=, =memory= (all descending).
+
+Queues with messages but no consumers are highlighted in the warning face;
+counts turn amber at =mabbit-count-high= and red at
+=mabbit-count-critical=; the backlog bar is scaled to the busiest queue on
+screen.
+
+** Queue and exchange detail views
+
+=RET= on a queue or exchange opens its detail buffer. The queue view shows
+state, type, node, flags, policy, message counts, consumer count (with an
+explicit "backlog without consumers" warning), memory, in/out/ack rates,
+ten-minute sparklines for ready and unacked depth, quorum leader/members
+when present, arguments, the bindings pointing at the queue, and the
+consumers with their channels, prefetch counts and no-ack flags.
+
+The exchange view shows type, flags, policy, in/out rates, arguments, and
+its incoming and outgoing bindings. =RET= on a binding opens the other end:
+from an exchange's outgoing bindings you land on the bound queue or
+exchange; from a queue's bindings you land on the source exchange.
+
+* Working with messages
+
+** Peeking at messages
+:PROPERTIES:
+:CUSTOM_ID: peeking-at-messages
+:END:
+
+=m= (=mabbit-queue-peek=) on a queue opens the messages buffer with up to
+=mabbit-peek-count= (default 10) messages; a numeric prefix overrides it
+(=C-u 20 m= for 20). Each message is a section showing its exchange,
+routing key, size, redelivered flag, AMQP properties and the payload —
+JSON payloads are pretty-printed and syntax-highlighted, binary payloads
+are shown base64.
+
+*Peeking has side effects.* The management API has no true browse: it
+fetches the messages and requeues them (=ack_requeue_true=). Peeked
+messages therefore come back marked =redelivered= with an increased
+delivery count. Avoid peeking where that matters — for example a
+dead-letter policy that counts deliveries, or a queue whose consumers use
+delivery counts for retry logic.
+
+** Publishing
+
+=P= (=mabbit-publish=) on a queue or exchange opens a compose buffer:
+
+#+begin_example
+Exchange: my-exchange
+Routing-Key: orders.new
+Content-Type: application/json
+Delivery-Mode: 2
+--- message body below ---
+{"order_id": 42}
+#+end_example
+
+- From a *queue*, the message goes through the default exchange with the
+  queue name as routing key (both prefilled).
+- From an *exchange*, the exchange is prefilled and the routing key is
+  yours to set.
+- Everything above the =--- message body below ---= line is a header; the
+  rest of the buffer is the payload, sent as a UTF-8 string.
+- Recognised headers (case-insensitive): =Exchange=, =Routing-Key=,
+  =Content-Type=, =Content-Encoding=, =Delivery-Mode=, =Priority=,
+  =Correlation-Id=, =Message-Id=, =Reply-To=, =Expiration=, =Type=,
+  =App-Id=, and =Header-<name>= for any number of custom AMQP headers
+  (=Header-x-custom: foo= sets the =x-custom= header).
+- =C-c C-c= (=mabbit-compose-send=) publishes; =C-c C-k=
+  (=mabbit-compose-cancel=) discards.
+- If the broker reports the message was not routed to any queue, you are
+  told so explicitly — publishing "succeeded" but nothing consumed it.
+
+The compose buffer is an editing buffer (=text-mode= derived), not a view:
+with evil it starts in Insert state.
+
+* Administration
+
+** Policies
+
+=c p= (=mabbit-create-policy=) asks for vhost, name, pattern, applies-to
+target (=queues=, =classic_queues=, =quorum_queues=, =streams=,
+=exchanges= or =all=), priority, and the definition as JSON — for example
+={"message-ttl": 60000, "max-length": 1000}.
+
+The definition must be a JSON *object*; invalid JSON or a non-object is
+refused before anything is sent. Definitions round-trip exactly, including
+=false=, =null= and arrays, so editing an existing policy never changes
+fields you did not touch.
+
+=e= on a policy (=mabbit-edit=) opens the same prompts filled in with the
+current values. If the policy was deleted on the broker in the meantime,
+you get a clear error instead of a silent overwrite prompt.
+
+** Users and permissions
+
+The users view (=mabbit-users=) lists every user with its tags and,
+indented under each user, its permissions per vhost. The =guest= account
+and passwordless accounts are flagged; administrators are coloured.
+
+With point on a user:
+
+- =e= changes the *tags* (completion from the known tag set:
+  =administrator=, =monitoring=, =management=, =policymaker=,
+  =impersonator=). *Changing tags keeps the password*: the management API
+  erases a user's password on a bare tags update, so mabbit.el sends the
+  existing password hash back with the new tags. If you script the API
+  yourself, do the same.
+- =W= (=mabbit-user-set-password=) sets a new password, keeping the tags.
+  Passwords are read with =read-passwd= and never displayed; hashes never
+  leave the broker.
+- =c g= (=mabbit-grant-permissions=) sets configure/write/read regexps on
+  a vhost of your choice; point on an existing permission row to edit that
+  one. =.*= reads as "all", an empty regexp as "none".
+- =k= deletes the user — except the account your own profile signs in
+  with, which mabbit.el refuses to delete.
+
+With point on a permission row, =k= revokes it (deletes all three
+regexps for that user on that vhost).
+
+** Connections
+
+=k= on a connection closes it forcefully (after confirmation). Client
+applications connected through it will see the connection drop.
+
+** Shovels and federation
+
+=mabbit-links= shows dynamic and static shovels and federation links with
+state, source and destination endpoints, node, start time, and the last
+error or reason in red when a link is down. URIs have any embedded
+password masked (=amqp://user:***@host=).
+
+The view needs =rabbitmq_shovel_management= and
+=rabbitmq_federation_management=; a missing plugin is reported inline
+rather than as an error.
+
+=R= (=mabbit-restart-shovel=) on a *dynamic* shovel restarts it (the
+management API only supports restarting dynamic shovels; anything else is
+refused with an explanation). Static shovels are configured in the
+broker's config and must be edited there.
+
+* Destructive actions and confirmation
+
+Deleting, purging, revoking and closing go through =mabbit--confirm=,
+which honours =mabbit-confirm-destructive=:
+
+| Value  | Behaviour |
+|--------+-----------|
+| =name= | You must type the object's name (default) |
+| =yes=  | A yes-or-no prompt |
+| =nil=  | No confirmation at all |
+
+The prompt also shows context where it helps — for example a queue's
+current message count when purging. Built-in exchanges (=amq.*= and the
+default exchange) can never be deleted from mabbit.el.
+
+* Errors
+
+Broker failures surface in two places, deliberately:
+
+- Commands that act (delete, purge, create, publish, …) turn API errors
+  into =user-error=s: =Failed: HTTP 404: Not Found= and friends, in the
+  echo area, with nothing partially applied.
+- Background refreshes report =RabbitMQ: ...= via =message= and keep the
+  previous buffer contents.
+
+See [[file:troubleshooting.org][Troubleshooting]] for the common errors and what
+they mean.

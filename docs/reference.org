@@ -1,0 +1,236 @@
+#+TITLE: Reference
+#+OPTIONS: toc:2 num:nil ^:nil
+
+[[file:index.org][Documentation index]] · [[file:user-guide.org][User guide]] · [[file:configuration.org][Configuration]]
+
+Plain-Emacs key bindings, the transient menus, the evil bindings, every
+interactive command, and the broker quirks the package encodes.
+
+* Key bindings
+
+Bindings in =mabbit-mode-map=, inherited by every mabbit.el view buffer
+(status, queue, exchange, messages, policies, users, links). The compose
+buffer is an editing buffer and has its own keys (see
+[[#the-compose-buffer][The compose buffer]]).
+
+| Key   | Command | Action |
+|-------+---------+--------|
+| =TAB= | =magit-section-toggle= | Toggle the section at point (all magit-section navigation keys work) |
+| =RET= | =mabbit-visit= | Visit the queue, exchange or binding at point; toggle the section when there is no actionable object |
+| =g= | =mabbit-refresh= | Refetch and redraw |
+| =G= | =mabbit-auto-refresh-mode= | Toggle auto refresh |
+| =?= | =mabbit-dispatch= | Command menu (transient) |
+| =v= | =mabbit-views-dispatch= | View menu (transient) |
+| =m= | =mabbit-queue-peek= | Peek at messages (=C-u 20 m= for 20) |
+| =P= | =mabbit-publish= | Publish to the queue or exchange at point |
+| =c= | =mabbit-create-dispatch= | Create menu: queue, exchange, binding, policy, user, grant permissions |
+| =e= | =mabbit-edit= | Edit the policy, user tags or permissions at point |
+| =W= | =mabbit-user-set-password= | Change the password of the user at point |
+| =R= | =mabbit-restart-shovel= | Restart the dynamic shovel at point |
+| =X= | =mabbit-purge= | Purge the queue at point |
+| =k= | =mabbit-delete= | Delete queue/exchange/binding/policy/user, revoke permissions, close connection |
+| =/= | =mabbit-filter= | Filter names by regexp; empty input clears (status buffer) |
+| =s= | =mabbit-sort= | Sort queues: =name messages ready unacked consumers memory= (status buffer) |
+| =V= | =mabbit-set-vhost= | Restrict the status buffer to one vhost, or all (status buffer) |
+| =C= | =mabbit-switch-profile= | Open another broker profile's status buffer |
+
+Commands marked "(status buffer)" signal a =user-error= outside
+=mabbit-status-mode=.
+
+** The compose buffer
+:PROPERTIES:
+:CUSTOM_ID: the-compose-buffer
+:END:
+
+| Key | Command | Action |
+|-----+---------+--------|
+| =C-c C-c= | =mabbit-compose-send= | Publish the message and close the buffer |
+| =C-c C-k= | =mabbit-compose-cancel= | Discard the message and close the buffer |
+
+** Transient menus
+
+- =mabbit-dispatch= (=?=): Inspect (=RET= visit, =m= peek, =g= refresh,
+  =G= auto refresh), Change (=P= publish, =c= create..., =e= edit, =X=
+  purge, =k= delete), Users and links (=W= password, =R= restart shovel),
+  View (=v= other views, =/= filter, =s= sort, =V= vhost, =C= switch
+  broker).
+- =mabbit-create-dispatch= (=c=): =q= queue, =e= exchange, =b= binding,
+  =p= policy, =u= user, =g= grant permissions.
+- =mabbit-views-dispatch= (=v=): =s= status, =p= policies, =u= users and
+  permissions, =l= shovels and federation.
+
+* Evil bindings
+:PROPERTIES:
+:CUSTOM_ID: evil-bindings
+:END:
+
+Installed on =mabbit-mode-map= in Motion and Normal state by
+=mabbit-evil.el=; see [[file:configuration.org#evil][Configuration]] for the
+options.
+
+| Key | Action | Key | Action |
+|-----+--------+-----+--------|
+| =RET= | Visit | =c= | Create |
+| =TAB= / =za= | Toggle section | =e= | Edit |
+| =zo= / =zc= | Open / close section | =x= | Delete / revoke / close connection |
+| =C-j= / =C-k= | Next / previous section | =X= | Purge queue |
+| =gj= / =gk= | Next / previous sibling | =R= | Restart shovel |
+| =gh= | Parent section | =gw= | Set user password |
+| =gr= | Refresh | =gf= | Filter by name |
+| =ga= | Toggle auto refresh | =gs= | Sort queues |
+| =gv= | Switch view | =gV= | Choose vhost |
+| =gp= | Peek (=20gp= for 20) | =gC= | Switch broker |
+| =gP= | Publish | =?= | Command menu |
+| =q= | Quit window | | |
+
+The compose buffer starts in Insert state. The keys these buffers override
+(and only these buffers): =e=, =?=, =c=, =x=, =X=, =R=, =q=, =RET=, =TAB=
+and the =g= prefix keys =ga gf gh gj gk gp gP gr gs gv gV gw gC=.
+
+* Interactive commands
+
+** Entry points and views
+
+| Command | Action |
+|---------+--------|
+| =mabbit= | Open the status buffer for a profile (asks when several) |
+| =mabbit-policies= | Open the policies view |
+| =mabbit-users= | Open the users and permissions view |
+| =mabbit-links= | Open the shovels and federation view |
+| =mabbit-queue-view= | Open a queue's detail view (used by =RET=) |
+| =mabbit-exchange-view= | Open an exchange's detail view (used by =RET=) |
+| =mabbit-visit= | Visit the object at point |
+| =mabbit-switch-profile= | Open another profile's status buffer (=C=) |
+
+** Refresh
+
+| Command | Action |
+|---------+--------|
+| =mabbit-refresh= | Refetch and redraw the current buffer (=g=) |
+| =mabbit-auto-refresh-mode= | Toggle the per-buffer auto-refresh timer (=G=) |
+
+** Messaging
+
+| Command | Action |
+|---------+--------|
+| =mabbit-queue-peek= | Peek at messages of the queue at point (=m=) |
+| =mabbit-publish= | Open the compose buffer for the object at point (=P=) |
+| =mabbit-compose-send= | Publish from the compose buffer (=C-c C-c=) |
+| =mabbit-compose-cancel= | Discard the compose buffer (=C-c C-k=) |
+| =mabbit-purge= | Purge the queue at point (=X=) |
+
+** Creating
+
+| Command | Action |
+|---------+--------|
+| =mabbit-create-queue= | Declare a queue (=classic=, =quorum= or =stream=; quorum and stream are always durable) |
+| =mabbit-create-exchange= | Declare an exchange (=direct=, =topic=, =fanout= or =headers=) |
+| =mabbit-create-binding= | Bind an exchange to a queue, from point on either end |
+| =mabbit-create-policy= | Create a policy with a JSON definition |
+| =mabbit-create-user= | Create (or overwrite) a user with password and tags |
+| =mabbit-grant-permissions= | Set configure/write/read regexps for the user at point on a vhost |
+
+** Editing, deleting and administration
+
+| Command | Action |
+|---------+--------|
+| =mabbit-edit= | Edit the policy, user tags or permissions at point (=e=) |
+| =mabbit-user-set-tags= | Change the tags of the user at point; keeps the password |
+| =mabbit-user-set-password= | Change the user's password; keeps the tags (=W=) |
+| =mabbit-delete= | Delete/revoke/close the object at point (=k=) |
+| =mabbit-restart-shovel= | Restart a dynamic shovel (=R=) |
+
+** Status buffer lenses
+
+| Command | Action |
+|---------+--------|
+| =mabbit-filter= | Regexp name filter (=/=) |
+| =mabbit-sort= | Queue sort order (=s=) |
+| =mabbit-set-vhost= | Vhost restriction (=V=) |
+
+** Session
+
+| Command | Action |
+|---------+--------|
+| =mabbit-api-forget-passwords= | Clear the session password cache |
+| =mabbit-evil-setup= | Re-install the evil states and bindings |
+
+* Buffer and mode reference
+
+| Major mode | Buffer | Notes |
+|------------+--------+-------|
+| =mabbit-status-mode= | =*mabbit: PROFILE*= | Status buffer; vhost/name filters and queue sort live here |
+| =mabbit-queue-mode= | =*mabbit-queue: ...*= | Queue detail |
+| =mabbit-exchange-mode= | =*mabbit-exchange: ...*= | Exchange detail |
+| =mabbit-messages-mode= | =*mabbit-messages: ...*= | Peeked messages |
+| =mabbit-policies-mode= | =*mabbit-policies: PROFILE*= | Policies |
+| =mabbit-users-mode= | =*mabbit-users: PROFILE*= | Users and permissions |
+| =mabbit-links-mode= | =*mabbit-links: PROFILE*= | Shovels and federation |
+| =mabbit-compose-mode= | =*mabbit-publish: ...*= | Editing buffer (=text-mode= derived), =C-c C-c=/=C-c C-k= |
+
+All view modes derive from =mabbit-mode= (=magit-section-mode= derived),
+so =revert-buffer= refreshes and the header line is shown.
+
+* Broker quirks
+:PROPERTIES:
+:CUSTOM_ID: broker-quirks
+:END:
+
+Behaviour of the RabbitMQ management API that mabbit.el encodes — worth
+knowing even if you never touch the elisp:
+
+** A bare user-tags update erases the password
+
+The management API replaces the whole user record on =PUT /api/users/NAME=.
+Sending only =tags= wipes the stored password hash. =mabbit-api-set-user-tags=
+therefore re-sends the existing =password_hash= and =hashing_algorithm=;
+=mabbit-api-set-password= is the mirror image and re-sends the tags. Any
+script you write against the API must do the same.
+
+** Peeking has side effects
+:PROPERTIES:
+:CUSTOM_ID: peeking-has-side-effects
+:END:
+
+There is no true browse in the management API. =POST
+/api/queues/%2F/NAME/get= with =ack_requeue_true= fetches messages and
+requeues them, so peeked messages are marked =redelivered= and their
+delivery count rises. Documented behaviour, not a bug — but avoid it where
+delivery counts matter.
+
+** Built-in exchanges cannot be deleted
+
+The =amq.*= exchanges and the empty-named default exchange are
+undeletable; mabbit.el refuses before asking.
+
+** Link URIs are masked
+
+Shovel and federation URIs may embed passwords; the links view masks them
+(=amqp://user:***@host=) before display.
+
+** The status buffer fetches everything
+
+Every refresh fetches all queues, exchanges and connections — the vhost
+filter is applied client-side to the connection list, so the full set is
+always transferred. On brokers with tens of thousands of queues, restrict
+to a vhost (=V=) and use a longer =mabbit-refresh-interval=.
+
+** Sparklines depend on statistics settings
+
+The ten-minute sparklines ask for =600s/30s= samples, which the broker
+only honours if those ages appear in its =sample_retention_policies=
+(default). Per-queue message rates are not charted because the broker
+reports zero in its default =basic= statistics mode.
+
+** Management plugins are optional per view
+
+A missing =rabbitmq_shovel_management= or
+=rabbitmq_federation_management= answers HTTP 404, which the links view
+maps to an inline "(plugin ... is not enabled)" note instead of an error.
+
+* Limitations
+
+Not implemented: creating or editing shovels and federation upstreams,
+topic permissions, vhost and user limits, stream offsets, and a
+consume-and-ack action. HTTP is synchronous — long requests block Emacs
+until =mabbit-api-timeout=.
