@@ -24,6 +24,13 @@
 (require 'mabbit-ui)
 (require 'mabbit-views)
 
+(defmacro mabbit--api-guard (&rest body)
+  "Run BODY, turning `mabbit-api-error' into a `user-error'."
+  (declare (indent 0))
+  `(condition-case err
+       (progn ,@body)
+     (mabbit-api-error (user-error "Failed: %s" (cadr err)))))
+
 (define-derived-mode mabbit-policies-mode mabbit-mode "RabbitMQ:Policies"
   "Major mode for the policies buffer.")
 
@@ -36,7 +43,8 @@
 
 (defun mabbit--vhost-names (profile)
   "Return the names of the vhosts on PROFILE."
-  (mapcar (lambda (v) (alist-get 'name v)) (mabbit-api-vhosts profile)))
+  (mapcar (lambda (v) (alist-get 'name v))
+          (mabbit--api-guard (mabbit-api-vhosts profile))))
 
 (defun mabbit--read-vhost (profile &optional default)
   "Read a vhost of PROFILE, offering completion; DEFAULT is preselected."
@@ -121,7 +129,7 @@ Signal a `user-error' when TEXT is not valid JSON or not an object."
 
 (defun mabbit--find-policy (profile vhost name)
   "Return the policy NAME of VHOST on PROFILE, or nil."
-  (cl-find name (mabbit-api-policies profile vhost)
+  (cl-find name (mabbit--api-guard (mabbit-api-policies profile vhost))
            :key (lambda (p) (alist-get 'name p)) :test #'equal))
 
 (defun mabbit--policy-prompt (profile vhost name existing)
@@ -180,13 +188,6 @@ EXISTING is the current policy alist when editing, else nil."
 (defconst mabbit--known-tags
   '("administrator" "monitoring" "management" "policymaker" "impersonator")
   "User tags offered for completion.")
-
-(defmacro mabbit--api-guard (&rest body)
-  "Run BODY, turning `mabbit-api-error' into a `user-error'."
-  (declare (indent 0))
-  `(condition-case err
-       (progn ,@body)
-     (mabbit-api-error (user-error "Failed: %s" (cadr err)))))
 
 (defun mabbit--user-tags (user)
   "Return the tags of USER, an API alist, as a list of strings."
@@ -304,7 +305,8 @@ EXISTING is the current policy alist when editing, else nil."
   (interactive)
   (let* ((profile mabbit--profile)
          (name (mabbit--user-at-point))
-         (current (mabbit--user-tags (mabbit-api-user profile name)))
+         (current (mabbit--user-tags
+                  (mabbit--api-guard (mabbit-api-user profile name))))
          (tags (string-join
                 (completing-read-multiple
                  (format "Tags for %s: " name) mabbit--known-tags nil nil
@@ -319,7 +321,7 @@ EXISTING is the current policy alist when editing, else nil."
   "Return USER's permission alist on VHOST, or nil."
   (cl-find-if (lambda (p) (and (equal (alist-get 'user p) user)
                                (equal (alist-get 'vhost p) vhost)))
-              (mabbit-api-permissions profile)))
+              (mabbit--api-guard (mabbit-api-permissions profile))))
 
 ;;;###autoload
 (defun mabbit-grant-permissions ()

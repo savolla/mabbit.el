@@ -498,6 +498,42 @@
                            (should-error (mabbit-user-set-password) :type 'user-error))
          (should (= before (length rt--calls))))))))
 
+;;;; Error surfacing
+
+(ert-deftest rt-read-errors-surface-as-user-errors ()
+  "Broker errors while reading before a mutation become `user-error's."
+  (rt--with-stub
+   (cl-letf (((symbol-function 'mabbit-api-vhosts)
+              (lambda (_) (signal 'mabbit-api-error '("HTTP 500: boom")))))
+     ;; mabbit-set-vhost fetches the vhost list before prompting
+     (with-current-buffer (rt--status-buffer)
+       (let ((errs (should-error (mabbit-set-vhost) :type 'user-error)))
+         (should (string-match-p "Failed: HTTP 500" (cadr errs))))
+       ;; mabbit-create-policy reads a vhost before anything else
+       (should-error (mabbit-create-policy) :type 'user-error)))
+   (with-current-buffer (rt--view-buffer #'mabbit-users "*mabbit-users: test*")
+     (rt--goto "^  alice")
+     ;; mabbit-user-set-tags fetches the current tags before prompting
+     (cl-letf (((symbol-function 'mabbit-api-user)
+                (lambda (_ _) (signal 'mabbit-api-error '("HTTP 500: boom")))))
+       (should-error (mabbit-user-set-tags) :type 'user-error))
+     ;; mabbit-grant-permissions refetches the vhost's permissions
+     (cl-letf (((symbol-function 'mabbit-api-vhosts)
+                (lambda (_) '(((name . "/")))))
+               ((symbol-function 'mabbit-api-permissions)
+                (lambda (_) (signal 'mabbit-api-error '("HTTP 500: boom")))))
+       (rt--with-answers '("/")
+         (should-error (mabbit-grant-permissions) :type 'user-error))))))
+
+(ert-deftest rt-purge-error-surfaces-as-user-error ()
+  (rt--with-stub
+   (with-current-buffer (rt--status-buffer)
+     (rt--goto "^  orders")
+     (cl-letf (((symbol-function 'mabbit-api-purge-queue)
+                (lambda (&rest _)
+                  (signal 'mabbit-api-error '("HTTP 500: boom")))))
+       (should-error (mabbit-purge) :type 'user-error)))))
+
 ;;;; Shovels and federation
 
 (ert-deftest rt-redact-uri ()

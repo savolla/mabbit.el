@@ -388,8 +388,8 @@ PROFILE is a profile name or a (NAME . PLIST) cell."
   "Restrict the status buffer to one vhost, or choose all."
   (interactive)
   (mabbit--require-status)
-  (let* ((names (mapcar (lambda (v) (alist-get 'name v))
-                        (mabbit-api-vhosts mabbit--profile)))
+  (let* ((vhosts (mabbit--api-guard (mabbit-api-vhosts mabbit--profile)))
+         (names (mapcar (lambda (v) (alist-get 'name v)) vhosts))
          (choice (completing-read "Vhost: " (cons "(all)" names) nil t)))
     (setq mabbit--vhost-filter (and (not (equal choice "(all)")) choice))
     (mabbit-refresh)))
